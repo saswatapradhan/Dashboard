@@ -1,0 +1,194 @@
+(function (root) {
+  const TODAY = new Date("2026-12-28");
+  const MS_PER_DAY = 1000 * 60 * 60 * 24;
+  const RECENT_WINDOW_DAYS = 36;
+  const DATA_WINDOW_DAYS = 180;
+  const DEFAULT_ANOMALY_OPTIONS = {
+    minRecentN: 10,
+    minBaselineN: 15,
+    minRelativeDropPct: 30,
+  };
+
+  function hasDate(value) {
+    return value != null && value !== "";
+  }
+
+  function daysAgo(dateString) {
+    return Math.floor((TODAY - new Date(dateString)) / MS_PER_DAY);
+  }
+
+  function conversionRate(converted, total) {
+    if (total === 0) return null;
+    return (converted / total) * 100;
+  }
+
+  function formatPct(value) {
+    return `${value.toFixed(1)}%`;
+  }
+
+  function uniqueSorted(values) {
+    return [...new Set(values.filter(Boolean))].sort();
+  }
+
+  function sourceRegionPairs(leads) {
+    const sources = uniqueSorted(leads.map((lead) => lead.lead_source));
+    const regions = uniqueSorted(leads.map((lead) => lead.region));
+    const pairs = [];
+
+    sources.forEach((source) => {
+      regions.forEach((region) => {
+        pairs.push({ source, region });
+      });
+    });
+
+    return pairs;
+  }
+
+  function leadsForPair(leads, source, region) {
+    return leads.filter((lead) => lead.lead_source === source && lead.region === region);
+  }
+
+  function sqlOpportunityStats(leads) {
+    const reachedSql = leads.filter((lead) => hasDate(lead.sql_date));
+    const converted = reachedSql.filter((lead) => hasDate(lead.opportunity_date)).length;
+    return {
+      n: reachedSql.length,
+      rate: conversionRate(converted, reachedSql.length),
+    };
+  }
+
+  function detectRecencyAnomalies(leads, options = DEFAULT_ANOMALY_OPTIONS) {
+    const settings = { ...DEFAULT_ANOMALY_OPTIONS, ...options };
+    const anomalies = [];
+
+    sourceRegionPairs(leads).forEach(({ source, region }) => {
+      const pairLeads = leadsForPair(leads, source, region);
+      const recentLeads = [];
+      const baselineLeads = [];
+
+      pairLeads.forEach((lead) => {
+        if (!hasDate(lead.sql_date)) return;
+
+        const ageDays = daysAgo(lead.sql_date);
+        if (ageDays < 0 || ageDays >= DATA_WINDOW_DAYS) return;
+
+        if (ageDays < RECENT_WINDOW_DAYS) {
+          recentLeads.push(lead);
+        } else {
+          baselineLeads.push(lead);
+        }
+      });
+
+      const recent = sqlOpportunityStats(recentLeads);
+      const baseline = sqlOpportunityStats(baselineLeads);
+
+      if (recent.n < settings.minRecentN) return;
+      if (baseline.n < settings.minBaselineN) return;
+      if (baseline.rate == null || baseline.rate <= 0) return;
+      if (recent.rate == null) return;
+
+      const relativeDropPct = ((baseline.rate - recent.rate) / baseline.rate) * 100;
+      if (relativeDropPct < settings.minRelativeDropPct) return;
+
+      anomalies.push({
+        type: "anomaly",
+        severity: "warning",
+        source,
+        region,
+        recentRate: recent.rate,
+        baselineRate: baseline.rate,
+        recentN: recent.n,
+        baselineN: baseline.n,
+        relativeDropPct,
+        message:
+          `${source} + ${region} SQL→Opportunity conversion fell to ${formatPct(recent.rate)} ` +
+          `in the last 36 days (n=${recent.n}), down from a baseline of ${formatPct(baseline.rate)} ` +
+          `(n=${baseline.n}) — a ${relativeDropPct.toFixed(1)}% relative drop.`,
+      });
+    });
+
+    return anomalies.sort((a, b) => b.relativeDropPct - a.relativeDropPct);
+  }
+
+  function findTopPerformer(leads, minN = 30) {
+    let best = null;
+
+    sourceRegionPairs(leads).forEach(({ source, region }) => {
+      const stats = sqlOpportunityStats(leadsForPair(leads, source, region));
+      if (stats.n < minN || stats.rate == null) return;
+
+      if (
+        best == null ||
+        stats.rate > best.rate ||
+        (stats.rate === best.rate && stats.n > best.n)
+      ) {
+        best = { source, region, rate: stats.rate, n: stats.n };
+      }
+    });
+
+    if (!best) return null;
+
+    return {
+      type: "top_performer",
+      severity: "positive",
+      source: best.source,
+      region: best.region,
+      rate: best.rate,
+      n: best.n,
+      message:
+        `${best.source} + ${best.region} is the strongest-converting channel/region combination, ` +
+        `with a ${formatPct(best.rate)} SQL→Opportunity rate (n=${best.n}).`,
+    };
+  }
+
+  function lostReasonBreakdown(leads) {
+    const lostLeads = leads.filter((lead) => lead.current_stage === "Closed Lost");
+    const totalLost = lostLeads.length;
+    const counts = {};
+
+    lostLeads.forEach((lead) => {
+      const reason = lead.lost_reason || "Unknown";
+      counts[reason] = (counts[reason] || 0) + 1;
+    });
+
+    const reasons = Object.keys(counts)
+      .map((reason) => ({
+        reason,
+        count: counts[reason],
+        pct: totalLost === 0 ? 0 : (counts[reason] / totalLost) * 100,
+      }))
+      .sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
+
+    const leading = reasons[0];
+    const message = leading
+      ? `The leading lost reason is ${leading.reason}, accounting for ${formatPct(leading.pct)} of Closed Lost leads.`
+      : "No Closed Lost leads are available to summarize lost reasons.";
+
+    return {
+      type: "lost_reasons",
+      severity: "info",
+      reasons,
+      message,
+    };
+  }
+
+  function generateInsights(leads) {
+    const insights = detectRecencyAnomalies(leads);
+    const topPerformer = findTopPerformer(leads);
+    const lostReasons = lostReasonBreakdown(leads);
+
+    if (topPerformer) {
+      insights.push(topPerformer);
+    }
+    insights.push(lostReasons);
+
+    return insights;
+  }
+
+  root.InsightEngine = {
+    detectRecencyAnomalies,
+    findTopPerformer,
+    lostReasonBreakdown,
+    generateInsights,
+  };
+})(typeof window !== "undefined" ? window : globalThis);

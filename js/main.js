@@ -297,6 +297,54 @@ function renderTrendsChart(periodRates) {
   });
 }
 
+function insightKicker(insight) {
+  if (insight.type === "anomaly") return "Warning";
+  if (insight.type === "top_performer") return "Top performer";
+  if (insight.type === "lost_reasons") return "Closed Lost reasons";
+  return insight.severity;
+}
+
+function renderInsights(insights) {
+  const list = document.getElementById("insights-list");
+  if (!list) return;
+
+  if (!insights.length) {
+    list.innerHTML = '<p class="placeholder-message">No insights available for the current data.</p>';
+    return;
+  }
+
+  list.innerHTML = insights
+    .map((insight) => {
+      const meta = [];
+      if (insight.type === "anomaly") {
+        meta.push(
+          `Recent ${insight.recentRate.toFixed(1)}% (n=${insight.recentN}) · baseline ${insight.baselineRate.toFixed(1)}% (n=${insight.baselineN}) · drop ${insight.relativeDropPct.toFixed(1)}%`
+        );
+      }
+      if (insight.type === "top_performer") {
+        meta.push(`${insight.rate.toFixed(1)}% SQL→Opportunity · n=${insight.n}`);
+      }
+
+      const reasons =
+        insight.type === "lost_reasons" && Array.isArray(insight.reasons)
+          ? `<ul class="insight-reasons">${insight.reasons
+              .map(
+                (item) =>
+                  `<li><span>${item.reason}</span><span>${item.count.toLocaleString("en-US")} · ${item.pct.toFixed(1)}%</span></li>`
+              )
+              .join("")}</ul>`
+          : "";
+
+      return `<article class="insight-card severity-${insight.severity}">
+        <p class="insight-kicker">${insightKicker(insight)}</p>
+        <p class="insight-message">${insight.message}</p>
+        ${meta.length ? `<p class="insight-meta">${meta.join("")}</p>` : ""}
+        ${reasons}
+      </article>`;
+    })
+    .join("");
+}
+
 function renderFunnelChart(funnelCounts) {
   const canvas = document.getElementById("funnelChart");
   const labels = funnelCounts.map((item) => item.stage);
@@ -359,6 +407,7 @@ async function initDashboard() {
   periodRates = bucketByPeriod(leads);
   renderTrendsSampleCaption(periodRates);
   renderSegmentationTable(computeSegmentationGrid(leads));
+  renderInsights(InsightEngine.generateInsights(leads));
 
   renderKpiTiles(kpis);
   renderFunnelChart(funnelCounts);
