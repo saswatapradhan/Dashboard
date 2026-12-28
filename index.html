@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PayPal Lead-to-Conversion Sales Analytics Dashboard</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <p class="eyebrow">Sales Analytics</p>
+      <h1>Lead-to-Conversion Dashboard</h1>
+      <p class="subtitle">B2B funnel from Lead through Closed Won</p>
+    </div>
+  </header>
+
+  <nav class="tab-bar" aria-label="Dashboard sections">
+    <button type="button" class="tab-button active" data-tab="overview">Overview</button>
+    <button type="button" class="tab-button" data-tab="trends">Trends</button>
+    <button type="button" class="tab-button" data-tab="segmentation">Segmentation</button>
+    <button type="button" class="tab-button" data-tab="insights">Insights</button>
+  </nav>
+
+  <main class="dashboard-main">
+    <section id="overview" class="tab-section active" aria-labelledby="overview-heading">
+      <h2 id="overview-heading" class="section-title">Overview</h2>
+
+      <div class="kpi-row">
+        <article class="kpi-tile">
+          <p class="kpi-label">Total Leads</p>
+          <p class="kpi-value" id="kpi-total-leads">—</p>
+        </article>
+        <article class="kpi-tile">
+          <p class="kpi-label">Win Rate</p>
+          <p class="kpi-value" id="kpi-win-rate">—</p>
+        </article>
+        <article class="kpi-tile">
+          <p class="kpi-label">Avg Deal Cycle (days)</p>
+          <p class="kpi-value" id="kpi-avg-cycle">—</p>
+        </article>
+        <article class="kpi-tile">
+          <p class="kpi-label">Open Pipeline Value</p>
+          <p class="kpi-value" id="kpi-pipeline">—</p>
+        </article>
+      </div>
+
+      <div class="chart-card">
+        <h3>Funnel: leads that reached each stage</h3>
+        <div class="chart-wrap">
+          <canvas id="funnelChart" aria-label="Horizontal bar chart of reached-stage funnel counts"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <section id="trends" class="tab-section" aria-label="Trends">
+      <p class="placeholder-message">Coming soon</p>
+    </section>
+
+    <section id="segmentation" class="tab-section" aria-label="Segmentation">
+      <p class="placeholder-message">Coming soon</p>
+    </section>
+
+    <section id="insights" class="tab-section" aria-label="Insights">
+      <p class="placeholder-message">Coming soon</p>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
