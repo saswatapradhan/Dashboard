@@ -155,6 +155,18 @@ body {
   height: 360px;
 }
 
+.chart-caption {
+  margin: 0.9rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+#trends-sample-caption {
+  margin-top: 0.35rem;
+  font-size: 0.82rem;
+}
+
 .placeholder-message {
   background: var(--card);
   border: 1px dashed var(--border);

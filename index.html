@@ -53,8 +53,16 @@
       </div>
     </section>
 
-    <section id="trends" class="tab-section" aria-label="Trends">
-      <p class="placeholder-message">Coming soon</p>
+    <section id="trends" class="tab-section" aria-labelledby="trends-heading">
+      <h2 id="trends-heading" class="section-title">Trends</h2>
+      <div class="chart-card">
+        <h3>SQL → Opportunity conversion rate by period</h3>
+        <div class="chart-wrap">
+          <canvas id="trendsChart" aria-label="Line chart comparing overall and Outbound plus APAC SQL to Opportunity conversion rates by period"></canvas>
+        </div>
+        <p class="chart-caption">Each point shows the conversion rate for leads that reached SQL in that period. Period 1 covers roughly the last 36 days.</p>
+        <p class="chart-caption" id="trends-sample-caption"></p>
+      </div>
     </section>
 
     <section id="segmentation" class="tab-section" aria-label="Segmentation">

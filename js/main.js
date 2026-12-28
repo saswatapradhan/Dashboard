@@ -8,6 +8,9 @@ const FUNNEL_STAGES = [
 ];
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
+const TODAY = new Date("2026-12-28");
+const PERIOD_BUCKET_COUNT = 5;
+const PERIOD_LENGTH_DAYS = 36;
 
 async function loadData() {
   const response = await fetch("data/leads.json");
@@ -24,7 +27,79 @@ function computeFunnelCounts(leads) {
   }));
 }
 
-function setupTabSwitching() {
+function clampPeriodIndex(periodIndex) {
+  if (periodIndex < 0) return 0;
+  if (periodIndex > PERIOD_BUCKET_COUNT - 1) return PERIOD_BUCKET_COUNT - 1;
+  return periodIndex;
+}
+
+function rateToPercent(converted, total) {
+  if (total === 0) return null;
+  return (converted / total) * 100;
+}
+
+function periodLabel(periodNumber, isOldest, isNewest) {
+  if (isOldest) return `Period ${periodNumber} (oldest)`;
+  if (isNewest) return `Period ${periodNumber} (most recent)`;
+  return `Period ${periodNumber}`;
+}
+
+function bucketByPeriod(leads) {
+  const buckets = Array.from({ length: PERIOD_BUCKET_COUNT }, () => ({
+    allSql: 0,
+    allOpp: 0,
+    outboundApacSql: 0,
+    outboundApacOpp: 0,
+  }));
+
+  leads.forEach((lead) => {
+    if (!lead.sql_date) return;
+
+    const daysAgo = Math.floor((TODAY - new Date(lead.sql_date)) / MS_PER_DAY);
+    const periodIndex = clampPeriodIndex(Math.floor(daysAgo / PERIOD_LENGTH_DAYS));
+    const bucket = buckets[periodIndex];
+    const reachedOpportunity = lead.opportunity_date != null;
+    const isOutboundApac = lead.lead_source === "Outbound" && lead.region === "APAC";
+
+    bucket.allSql += 1;
+    if (reachedOpportunity) bucket.allOpp += 1;
+
+    if (isOutboundApac) {
+      bucket.outboundApacSql += 1;
+      if (reachedOpportunity) bucket.outboundApacOpp += 1;
+    }
+  });
+
+  const periodLabels = [];
+  const overallRates = [];
+  const outboundApacRates = [];
+  const outboundApacSampleSizes = [];
+
+  for (let periodIndex = PERIOD_BUCKET_COUNT - 1; periodIndex >= 0; periodIndex -= 1) {
+    const bucket = buckets[periodIndex];
+    const periodNumber = periodIndex + 1;
+    periodLabels.push(
+      periodLabel(periodNumber, periodNumber === PERIOD_BUCKET_COUNT, periodNumber === 1)
+    );
+    overallRates.push(rateToPercent(bucket.allOpp, bucket.allSql));
+    outboundApacRates.push(rateToPercent(bucket.outboundApacOpp, bucket.outboundApacSql));
+    outboundApacSampleSizes.push(bucket.outboundApacSql);
+  }
+
+  return { periodLabels, overallRates, outboundApacRates, outboundApacSampleSizes };
+}
+
+function renderTrendsSampleCaption(periodRates) {
+  const caption = document.getElementById("trends-sample-caption");
+  if (!caption) return;
+
+  const sizes = periodRates.outboundApacSampleSizes;
+  const period2n = sizes[sizes.length - 2];
+  const period1n = sizes[sizes.length - 1];
+  caption.textContent = `Outbound + APAC sample sizes: Period 2 n=${period2n}, Period 1 n=${period1n} (leads reaching SQL)`;
+}
+
+function setupTabSwitching(onTabChange) {
   const tabButtons = document.querySelectorAll(".tab-button");
   const tabSections = document.querySelectorAll(".tab-section");
 
@@ -36,6 +111,10 @@ function setupTabSwitching() {
       tabSections.forEach((section) => {
         section.classList.toggle("active", section.id === targetId);
       });
+
+      if (typeof onTabChange === "function") {
+        onTabChange(targetId);
+      }
     });
   });
 }
@@ -87,6 +166,71 @@ function renderKpiTiles(kpis) {
   document.getElementById("kpi-pipeline").textContent = formatCurrency(kpis.openPipelineValue);
 }
 
+function renderTrendsChart(periodRates) {
+  const canvas = document.getElementById("trendsChart");
+
+  new Chart(canvas, {
+    type: "line",
+    data: {
+      labels: periodRates.periodLabels,
+      datasets: [
+        {
+          label: "Overall SQL→Opportunity rate",
+          data: periodRates.overallRates,
+          borderColor: "#0070ba",
+          backgroundColor: "rgba(0, 112, 186, 0.12)",
+          pointBackgroundColor: "#0070ba",
+          pointRadius: 3,
+          borderWidth: 2.5,
+          tension: 0.2,
+          spanGaps: false,
+        },
+        {
+          label: "Outbound + APAC SQL→Opportunity rate",
+          data: periodRates.outboundApacRates,
+          borderColor: "#e85d04",
+          backgroundColor: "rgba(232, 93, 4, 0.12)",
+          pointBackgroundColor: "#e85d04",
+          pointRadius: 3,
+          borderWidth: 2.5,
+          tension: 0.2,
+          spanGaps: false,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: {
+        legend: { display: true, position: "top" },
+        tooltip: {
+          callbacks: {
+            label: (context) => {
+              const value = context.parsed.y;
+              if (value == null) return `${context.dataset.label}: no data`;
+              return `${context.dataset.label}: ${value.toFixed(1)}%`;
+            },
+          },
+        },
+      },
+      scales: {
+        x: {
+          title: { display: true, text: "Period (oldest → newest)" },
+        },
+        y: {
+          min: 0,
+          max: 100,
+          title: { display: true, text: "Conversion rate %" },
+          ticks: {
+            callback: (value) => `${value}%`,
+          },
+        },
+      },
+    },
+  });
+}
+
 function renderFunnelChart(funnelCounts) {
   const canvas = document.getElementById("funnelChart");
   const labels = funnelCounts.map((item) => item.stage);
@@ -134,14 +278,28 @@ function renderFunnelChart(funnelCounts) {
 }
 
 async function initDashboard() {
-  setupTabSwitching();
+  let periodRates = null;
+  let trendsChartRendered = false;
+
+  setupTabSwitching((tabId) => {
+    if (tabId !== "trends" || trendsChartRendered || !periodRates) return;
+    renderTrendsChart(periodRates);
+    trendsChartRendered = true;
+  });
 
   const leads = await loadData();
   const funnelCounts = computeFunnelCounts(leads);
   const kpis = computeOverviewKpis(leads);
+  periodRates = bucketByPeriod(leads);
+  renderTrendsSampleCaption(periodRates);
 
   renderKpiTiles(kpis);
   renderFunnelChart(funnelCounts);
+
+  if (document.getElementById("trends")?.classList.contains("active") && !trendsChartRendered) {
+    renderTrendsChart(periodRates);
+    trendsChartRendered = true;
+  }
 }
 
 document.addEventListener("DOMContentLoaded", () => {
