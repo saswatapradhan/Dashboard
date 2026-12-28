@@ -11,6 +11,9 @@ const MS_PER_DAY = 1000 * 60 * 60 * 24;
 const TODAY = new Date("2026-12-28");
 const PERIOD_BUCKET_COUNT = 5;
 const PERIOD_LENGTH_DAYS = 36;
+const SEGMENT_SOURCES = ["Paid Search", "Referral", "Webinar", "Outbound", "Partner"];
+const SEGMENT_REGIONS = ["NA", "EMEA", "APAC", "LATAM"];
+const LOW_SAMPLE_THRESHOLD = 10;
 
 async function loadData() {
   const response = await fetch("data/leads.json");
@@ -97,6 +100,69 @@ function renderTrendsSampleCaption(periodRates) {
   const period2n = sizes[sizes.length - 2];
   const period1n = sizes[sizes.length - 1];
   caption.textContent = `Outbound + APAC sample sizes: Period 2 n=${period2n}, Period 1 n=${period1n} (leads reaching SQL)`;
+}
+
+function computeSegmentationGrid(leads) {
+  const grid = {};
+
+  SEGMENT_SOURCES.forEach((source) => {
+    grid[source] = {};
+    SEGMENT_REGIONS.forEach((region) => {
+      const subset = leads.filter(
+        (lead) => lead.lead_source === source && lead.region === region
+      );
+      const n = subset.filter((lead) => lead.sql_date != null).length;
+      const converted = subset.filter((lead) => lead.opportunity_date != null).length;
+      grid[source][region] = {
+        n,
+        rate: n === 0 ? null : (converted / n) * 100,
+      };
+    });
+  });
+
+  return grid;
+}
+
+function heatClassForRate(rate) {
+  if (rate < 15) return "heat-red";
+  if (rate < 25) return "heat-orange";
+  if (rate <= 40) return "heat-yellow";
+  return "heat-green";
+}
+
+function renderSegmentationTable(grid) {
+  const table = document.getElementById("segmentation-table");
+  if (!table) return;
+
+  const headerCells = ['<th scope="col"></th>']
+    .concat(SEGMENT_REGIONS.map((region) => `<th scope="col">${region}</th>`))
+    .join("");
+
+  const bodyRows = SEGMENT_SOURCES.map((source) => {
+    const cells = SEGMENT_REGIONS.map((region) => {
+      const cell = grid[source][region];
+      const classes = ["heatmap-cell"];
+
+      if (cell.rate == null) {
+        classes.push("empty");
+        return `<td class="${classes.join(" ")}"><span class="heatmap-rate">—</span></td>`;
+      }
+
+      const lowSample = cell.n < LOW_SAMPLE_THRESHOLD;
+      if (lowSample) {
+        classes.push("low-sample");
+      } else {
+        classes.push(heatClassForRate(cell.rate));
+      }
+
+      const meta = lowSample ? `(n=${cell.n}) · low sample` : `(n=${cell.n})`;
+      return `<td class="${classes.join(" ")}"><span class="heatmap-rate">${cell.rate.toFixed(1)}%</span><span class="heatmap-meta">${meta}</span></td>`;
+    }).join("");
+
+    return `<tr><th scope="row">${source}</th>${cells}</tr>`;
+  }).join("");
+
+  table.innerHTML = `<thead><tr>${headerCells}</tr></thead><tbody>${bodyRows}</tbody>`;
 }
 
 function setupTabSwitching(onTabChange) {
@@ -292,6 +358,7 @@ async function initDashboard() {
   const kpis = computeOverviewKpis(leads);
   periodRates = bucketByPeriod(leads);
   renderTrendsSampleCaption(periodRates);
+  renderSegmentationTable(computeSegmentationGrid(leads));
 
   renderKpiTiles(kpis);
   renderFunnelChart(funnelCounts);
