@@ -4,10 +4,11 @@
   const RECENT_WINDOW_DAYS = 36;
   const DATA_WINDOW_DAYS = 180;
   const DEFAULT_ANOMALY_OPTIONS = {
-    minRecentN: 10,
-    minBaselineN: 15,
+    minRecentN: 15,
+    minBaselineN: 20,
     minRelativeDropPct: 30,
   };
+  const DOMINANT_LOST_REASON_MARGIN_PCT = 5;
 
   function hasDate(value) {
     return value != null && value !== "";
@@ -160,14 +161,28 @@
       .sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
 
     const leading = reasons[0];
-    const message = leading
-      ? `The leading lost reason is ${leading.reason}, accounting for ${formatPct(leading.pct)} of Closed Lost leads.`
-      : "No Closed Lost leads are available to summarize lost reasons.";
+    const runnerUp = reasons[1];
+    const margin = leading && runnerUp ? leading.pct - runnerUp.pct : leading ? leading.pct : 0;
+    const hasDominantReason = Boolean(leading) && (!runnerUp || margin >= DOMINANT_LOST_REASON_MARGIN_PCT);
+
+    let message;
+    if (!leading) {
+      message = "No Closed Lost leads are available to summarize lost reasons.";
+    } else if (hasDominantReason) {
+      message = `The leading lost reason is ${leading.reason}, accounting for ${formatPct(leading.pct)} of Closed Lost leads.`;
+    } else {
+      const closeReasons = reasons.slice(0, 3);
+      const named = closeReasons
+        .map((item) => `${item.reason} ${formatPct(item.pct)}`)
+        .join(", ");
+      message = `There is no single dominant lost reason. The distribution is flat: ${named}.`;
+    }
 
     return {
       type: "lost_reasons",
       severity: "info",
       reasons,
+      hasDominantReason,
       message,
     };
   }
