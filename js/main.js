@@ -114,7 +114,19 @@ function renderTrendsSampleCaption(periodRates) {
   caption.textContent = `Outbound + APAC sample sizes: Period 2 n=${period2n}, Period 1 n=${period1n} (leads reaching SQL)`;
 }
 
-function computeSegmentationGrid(leads) {
+const SEGMENT_TRANSITIONS = {
+  sqlToOpportunity: {
+    reachedFrom: (lead) => lead.sql_date != null,
+    converted: (lead) => lead.opportunity_date != null,
+  },
+  mqlToSql: {
+    reachedFrom: (lead) => lead.mql_date != null,
+    converted: (lead) => lead.mql_date != null && lead.sql_date != null,
+  },
+};
+
+function computeSegmentationGrid(leads, transitionKey = "sqlToOpportunity") {
+  const transition = SEGMENT_TRANSITIONS[transitionKey] || SEGMENT_TRANSITIONS.sqlToOpportunity;
   const grid = {};
 
   SEGMENT_SOURCES.forEach((source) => {
@@ -123,8 +135,8 @@ function computeSegmentationGrid(leads) {
       const subset = leads.filter(
         (lead) => lead.lead_source === source && lead.region === region
       );
-      const n = subset.filter((lead) => lead.sql_date != null).length;
-      const converted = subset.filter((lead) => lead.opportunity_date != null).length;
+      const n = subset.filter(transition.reachedFrom).length;
+      const converted = subset.filter(transition.converted).length;
       grid[source][region] = {
         n,
         rate: n === 0 ? null : (converted / n) * 100,
@@ -142,8 +154,8 @@ function heatClassForRate(rate) {
   return "heat-green";
 }
 
-function renderSegmentationTable(grid) {
-  const table = document.getElementById("segmentation-table");
+function renderSegmentationTable(grid, tableId = "segmentation-table") {
+  const table = document.getElementById(tableId);
   if (!table) return;
 
   const headerCells = ['<th scope="col"></th>']
@@ -175,6 +187,93 @@ function renderSegmentationTable(grid) {
   }).join("");
 
   table.innerHTML = `<thead><tr>${headerCells}</tr></thead><tbody>${bodyRows}</tbody>`;
+}
+
+function flattenSegmentationGrid(grid) {
+  const rows = [];
+  SEGMENT_SOURCES.forEach((source) => {
+    SEGMENT_REGIONS.forEach((region) => {
+      const cell = grid[source][region];
+      rows.push({
+        source,
+        region,
+        n: cell.n,
+        rate: cell.rate,
+        lowSample: cell.n < LOW_SAMPLE_THRESHOLD,
+      });
+    });
+  });
+  return rows;
+}
+
+function readRenderedHeatmap(tableId) {
+  const table = document.getElementById(tableId);
+  if (!table) return [];
+
+  return [...table.querySelectorAll("tbody tr")].map((row) => ({
+    source: row.cells[0].textContent.trim(),
+    cells: SEGMENT_REGIONS.map((region, index) => ({
+      region,
+      text: row.cells[index + 1].textContent.trim(),
+      lowSample: row.cells[index + 1].classList.contains("low-sample"),
+    })),
+  }));
+}
+
+function logSegmentationHeatmapValidation(sqlOpportunityGrid, mqlSqlGrid) {
+  const mqlRows = flattenSegmentationGrid(mqlSqlGrid);
+  console.log("Segmentation heatmap validation");
+  console.log("a. MQL→SQL grid");
+  console.table(
+    mqlRows.map((row) => ({
+      leadSource: row.source,
+      region: row.region,
+      n: row.n,
+      rate: row.rate,
+      renderedRate: row.rate == null ? "—" : `${row.rate.toFixed(1)}%`,
+    }))
+  );
+
+  const renderedSql = readRenderedHeatmap("segmentation-table");
+  const sqlMismatches = [];
+  SEGMENT_SOURCES.forEach((source, sourceIndex) => {
+    SEGMENT_REGIONS.forEach((region, regionIndex) => {
+      const cell = sqlOpportunityGrid[source][region];
+      const expectedRate = cell.rate == null ? "—" : `${cell.rate.toFixed(1)}%`;
+      const expectedText = cell.rate == null
+        ? "—"
+        : `${expectedRate}(n=${cell.n})${cell.n < LOW_SAMPLE_THRESHOLD ? " · low sample" : ""}`;
+      const rendered = renderedSql[sourceIndex]?.cells[regionIndex];
+      const renderedText = rendered ? rendered.text.replace(/\s+/g, "") : "";
+      if (!rendered || renderedText !== expectedText.replace(/\s+/g, "")) {
+        sqlMismatches.push({
+          source,
+          region,
+          expectedRate,
+          expectedN: cell.n,
+          rendered: rendered ? rendered.text : null,
+        });
+      }
+    });
+  });
+  console.log("b. Existing SQL→Opportunity heatmap matches generalized grid");
+  console.table([
+    {
+      cellsChecked: SEGMENT_SOURCES.length * SEGMENT_REGIONS.length,
+      mismatchCount: sqlMismatches.length,
+    },
+  ]);
+  if (sqlMismatches.length) console.table(sqlMismatches);
+
+  const lowSampleCells = mqlRows.filter((row) => row.lowSample);
+  console.log("c. MQL→SQL cells with n < 10");
+  console.table([
+    {
+      lowSampleCount: lowSampleCells.length,
+      cells: lowSampleCells.map((row) => `${row.source} + ${row.region} (n=${row.n})`).join(" | ") || "none",
+    },
+  ]);
+  if (lowSampleCells.length) console.table(lowSampleCells);
 }
 
 function formatCacCurrency(value) {
@@ -1251,7 +1350,11 @@ async function initDashboard() {
   const kpis = computeOverviewKpis(leads);
   periodRates = bucketByPeriod(leads);
   renderTrendsSampleCaption(periodRates);
-  renderSegmentationTable(computeSegmentationGrid(leads));
+  const sqlOpportunityGrid = computeSegmentationGrid(leads, "sqlToOpportunity");
+  const mqlSqlGrid = computeSegmentationGrid(leads, "mqlToSql");
+  renderSegmentationTable(sqlOpportunityGrid);
+  renderSegmentationTable(mqlSqlGrid, "mql-sql-segmentation-table");
+  logSegmentationHeatmapValidation(sqlOpportunityGrid, mqlSqlGrid);
   renderChannelPerformance(leads, spendData);
   renderRepScorecard(leads);
   renderInsights(InsightEngine.generateInsights(leads));

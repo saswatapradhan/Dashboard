@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PayPal Lead-to-Conversion Sales Analytics Dashboard</title>
-  <link rel="stylesheet" href="css/style.css?v=rep-scorecard">
+  <link rel="stylesheet" href="css/style.css?v=mql-sql-heatmap">
 </head>
 <body>
   <header class="site-header">
@@ -105,6 +105,13 @@
           <table id="segmentation-table" class="heatmap-table" aria-label="SQL to Opportunity conversion rate by lead source and region"></table>
         </div>
       </div>
+      <div class="chart-card mql-sql-card">
+        <h3>MQL → SQL conversion rate by lead source and region</h3>
+        <p class="chart-caption segmentation-caption">MQL → SQL conversion rate by lead source and region. Dashed-border cells have fewer than 10 leads reaching MQL and should be read with caution.</p>
+        <div class="table-wrap">
+          <table id="mql-sql-segmentation-table" class="heatmap-table" aria-label="MQL to SQL conversion rate by lead source and region"></table>
+        </div>
+      </div>
       <div class="chart-card channel-performance-card">
         <h3>Channel Performance — CAC &amp; ROI</h3>
         <div class="table-wrap">
@@ -127,10 +134,10 @@
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <script src="js/insightEngine.js?v=rep-scorecard"></script>
-  <script src="js/forecastEngine.js?v=rep-scorecard"></script>
-  <script src="js/cacRoiEngine.js?v=rep-scorecard"></script>
-  <script src="js/repScorecardEngine.js?v=rep-scorecard"></script>
-  <script src="js/main.js?v=rep-scorecard"></script>
+  <script src="js/insightEngine.js?v=mql-sql-heatmap"></script>
+  <script src="js/forecastEngine.js?v=mql-sql-heatmap"></script>
+  <script src="js/cacRoiEngine.js?v=mql-sql-heatmap"></script>
+  <script src="js/repScorecardEngine.js?v=mql-sql-heatmap"></script>
+  <script src="js/main.js?v=mql-sql-heatmap"></script>
 </body>
 </html>

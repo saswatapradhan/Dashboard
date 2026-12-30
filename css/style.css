@@ -381,6 +381,10 @@ body {
   margin: 0 0 0.9rem;
 }
 
+.mql-sql-card {
+  margin-top: 1.25rem;
+}
+
 .channel-performance-card {
   margin-top: 1.25rem;
 }
