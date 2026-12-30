@@ -108,6 +108,7 @@ body {
 }
 
 .kpi-row {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 1rem;
@@ -133,6 +134,16 @@ body {
   font-size: 1.55rem;
   font-weight: 700;
   color: var(--navy);
+}
+
+.kpi-secondary {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+#kpi-cycle-tile.has-cycle-tooltip {
+  cursor: help;
 }
 
 .chart-card {

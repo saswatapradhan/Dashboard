@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PayPal Lead-to-Conversion Sales Analytics Dashboard</title>
-  <link rel="stylesheet" href="css/style.css?v=lead-velocity">
+  <link rel="stylesheet" href="css/style.css?v=median-cycle">
 </head>
 <body>
   <header class="site-header">
@@ -35,9 +35,10 @@
           <p class="kpi-label">Win Rate</p>
           <p class="kpi-value" id="kpi-win-rate">—</p>
         </article>
-        <article class="kpi-tile">
+        <article class="kpi-tile" id="kpi-cycle-tile">
           <p class="kpi-label">Avg Deal Cycle (days)</p>
           <p class="kpi-value" id="kpi-avg-cycle">—</p>
+          <p class="kpi-secondary" id="kpi-median-cycle">—</p>
         </article>
         <article class="kpi-tile">
           <p class="kpi-label">Open Pipeline Value</p>
@@ -47,6 +48,7 @@
           <p class="kpi-label">Sales Velocity</p>
           <p class="kpi-value" id="kpi-sales-velocity">—</p>
         </article>
+        <div class="funnel-tooltip" hidden></div>
       </div>
 
       <div class="overview-split">
@@ -138,10 +140,10 @@
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <script src="js/insightEngine.js?v=lead-velocity"></script>
-  <script src="js/forecastEngine.js?v=lead-velocity"></script>
-  <script src="js/cacRoiEngine.js?v=lead-velocity"></script>
-  <script src="js/repScorecardEngine.js?v=lead-velocity"></script>
-  <script src="js/main.js?v=lead-velocity"></script>
+  <script src="js/insightEngine.js?v=median-cycle"></script>
+  <script src="js/forecastEngine.js?v=median-cycle"></script>
+  <script src="js/cacRoiEngine.js?v=median-cycle"></script>
+  <script src="js/repScorecardEngine.js?v=median-cycle"></script>
+  <script src="js/main.js?v=median-cycle"></script>
 </body>
 </html>

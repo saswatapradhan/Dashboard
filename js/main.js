@@ -514,6 +514,7 @@ function computeOverviewKpis(leads) {
     });
   const avgDealCycle =
     cycleDays.length === 0 ? 0 : cycleDays.reduce((sum, days) => sum + days, 0) / cycleDays.length;
+  const medianDealCycle = medianCycleDays(cycleDays);
 
   const openPipelineValue = leads
     .filter(
@@ -524,8 +525,31 @@ function computeOverviewKpis(leads) {
     )
     .reduce((sum, lead) => sum + Number(lead.deal_value), 0);
 
-  return { totalLeads, winRate, avgDealCycle, openPipelineValue };
+  return { totalLeads, winRate, avgDealCycle, medianDealCycle, openPipelineValue };
 }
+
+function medianCycleDays(cycleDays) {
+  if (cycleDays.length === 0) return 0;
+  const sorted = [...cycleDays].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function cycleGapPercent(mean, median) {
+  if (!Number.isFinite(mean) || mean === 0 || !Number.isFinite(median)) return null;
+  return (Math.abs(mean - median) / mean) * 100;
+}
+
+function formatMedianCycle(value) {
+  if (value == null || !Number.isFinite(value)) return "Median: —";
+  const rounded = Math.round(value * 10) / 10;
+  const display = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+  return `Median: ${display} days`;
+}
+
+const CYCLE_GAP_TOOLTIP_THRESHOLD = 10;
+const CYCLE_GAP_TOOLTIP =
+  "Mean is pulled upward by a small number of unusually long deals; median reflects the typical deal.";
 
 function computeAvgClosedWonDealValue(leads) {
   const closedWon = leads.filter(
@@ -565,11 +589,92 @@ function formatCurrency(value) {
   }).format(value);
 }
 
+function getKpiTooltip() {
+  return document.querySelector(".kpi-row .funnel-tooltip");
+}
+
+function hideKpiTooltip() {
+  const tooltip = getKpiTooltip();
+  if (tooltip) tooltip.hidden = true;
+}
+
+function showKpiTooltip(event, html) {
+  const root = document.querySelector(".kpi-row");
+  const tooltip = getKpiTooltip();
+  if (!tooltip || !root) return;
+
+  tooltip.innerHTML = html;
+  tooltip.hidden = false;
+  const rootBox = root.getBoundingClientRect();
+  const offsetX = event.clientX - rootBox.left + 12;
+  const offsetY = event.clientY - rootBox.top + 12;
+  const maxLeft = root.clientWidth - tooltip.offsetWidth - 8;
+  const maxTop = root.clientHeight - tooltip.offsetHeight - 8;
+  tooltip.style.left = `${Math.max(8, Math.min(offsetX, maxLeft))}px`;
+  tooltip.style.top = `${Math.max(8, Math.min(offsetY, maxTop))}px`;
+}
+
+function bindCycleTooltip(kpis) {
+  const tile = document.getElementById("kpi-cycle-tile");
+  if (!tile) return;
+
+  tile.classList.remove("has-cycle-tooltip");
+  tile.removeAttribute("data-cycle-tooltip");
+  hideKpiTooltip();
+
+  const gapPercent = cycleGapPercent(kpis.avgDealCycle, kpis.medianDealCycle);
+  const showTooltip = gapPercent != null && gapPercent > CYCLE_GAP_TOOLTIP_THRESHOLD;
+  tile.dataset.cycleTooltip = showTooltip ? "on" : "off";
+  if (!showTooltip) return;
+
+  tile.classList.add("has-cycle-tooltip");
+  tile.addEventListener("mousemove", (event) => showKpiTooltip(event, CYCLE_GAP_TOOLTIP));
+  tile.addEventListener("mouseleave", hideKpiTooltip);
+}
+
 function renderKpiTiles(kpis) {
   document.getElementById("kpi-total-leads").textContent = kpis.totalLeads.toLocaleString("en-US");
   document.getElementById("kpi-win-rate").textContent = `${kpis.winRate.toFixed(1)}%`;
   document.getElementById("kpi-avg-cycle").textContent = kpis.avgDealCycle.toFixed(1);
+  document.getElementById("kpi-median-cycle").textContent = formatMedianCycle(kpis.medianDealCycle);
   document.getElementById("kpi-pipeline").textContent = formatCurrency(kpis.openPipelineValue);
+  bindCycleTooltip(kpis);
+}
+
+function logMedianDealCycleValidation(kpis) {
+  const renderedMean = document.getElementById("kpi-avg-cycle")?.textContent.trim();
+  const renderedMedian = document.getElementById("kpi-median-cycle")?.textContent.trim();
+  const gapPercent = cycleGapPercent(kpis.avgDealCycle, kpis.medianDealCycle);
+  const tooltipShouldShow = gapPercent != null && gapPercent > CYCLE_GAP_TOOLTIP_THRESHOLD;
+  const tile = document.getElementById("kpi-cycle-tile");
+  const tooltipFlag = tile?.dataset.cycleTooltip || "";
+  const tooltipBound = tooltipFlag === "on";
+
+  console.log("Median Deal Cycle validation");
+  console.log("a. Mean and median cycle length");
+  console.table([
+    {
+      meanDays: kpis.avgDealCycle,
+      meanDisplay: kpis.avgDealCycle.toFixed(1),
+      medianDays: kpis.medianDealCycle,
+      medianDisplay: formatMedianCycle(kpis.medianDealCycle),
+      renderedMean,
+      renderedMedian,
+      meanMatchesTile: renderedMean === kpis.avgDealCycle.toFixed(1),
+    },
+  ]);
+
+  console.log("b. Mean vs median gap and tooltip visibility");
+  console.table([
+    {
+      gapPercent,
+      thresholdPercent: CYCLE_GAP_TOOLTIP_THRESHOLD,
+      tooltipShouldShow,
+      tooltipBound,
+      tooltipFlag,
+      tooltipMatchesGapRule: tooltipBound === tooltipShouldShow,
+    },
+  ]);
 }
 
 function formatSalesVelocity(value) {
@@ -1522,6 +1627,7 @@ async function initDashboard() {
   logOverviewForecastValidation(leads, forecastData);
   logWoWTrendValidation(leads);
   renderKpiTiles(kpis);
+  logMedianDealCycleValidation(kpis);
   renderSalesVelocityTile(salesVelocity);
   logSalesVelocityValidation(salesVelocity);
   renderFunnelChart(funnelCounts);
