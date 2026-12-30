@@ -234,6 +234,31 @@
     });
   }
 
+  function computeForecastAccuracy(leads, forecastData) {
+    const regionRows = computeITF(leads, forecastData).filter((row) => row.Region !== GLOBAL);
+
+    return METRICS.map((metric) => {
+      const errors = [];
+      let excludedZeroActualCount = 0;
+
+      regionRows.forEach((row) => {
+        const actual = row.actual[metric];
+        const forecast = row.forecast[metric];
+        if (actual === 0) {
+          excludedZeroActualCount += 1;
+          return;
+        }
+        errors.push((Math.abs(actual - forecast) / actual) * 100);
+      });
+
+      return {
+        metric,
+        mape: errors.length ? errors.reduce((sum, value) => sum + value, 0) / errors.length : null,
+        excludedZeroActualCount,
+      };
+    });
+  }
+
   function fmt(value, digits = 1) {
     return value == null ? "n/a" : `${value.toFixed(digits)}%`;
   }
@@ -282,6 +307,7 @@
     computeWoWTrend,
     computeMoMTrend,
     computeLeadVelocityRate,
+    computeForecastAccuracy,
     logValidation,
   };
 })(typeof window !== "undefined" ? window : globalThis);

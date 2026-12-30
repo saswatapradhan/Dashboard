@@ -227,8 +227,34 @@ body {
   margin-top: 1.25rem;
 }
 
-.forecast-detail-card {
+.forecast-detail-card,
+.forecast-accuracy-card {
   margin-top: 1.25rem;
+}
+
+.forecast-accuracy-table {
+  width: 100%;
+  max-width: 360px;
+  border-collapse: collapse;
+}
+
+.forecast-accuracy-table th,
+.forecast-accuracy-table td {
+  border-bottom: 1px solid var(--border);
+  padding: 0.45rem 0.2rem;
+  text-align: left;
+  font-size: 0.92rem;
+}
+
+.forecast-accuracy-table th {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.forecast-accuracy-table td:last-child,
+.forecast-accuracy-table th:last-child {
+  text-align: right;
 }
 
 .forecast-detail-controls {

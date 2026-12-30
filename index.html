@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PayPal Lead-to-Conversion Sales Analytics Dashboard</title>
-  <link rel="stylesheet" href="css/style.css?v=lost-reason-trend">
+  <link rel="stylesheet" href="css/style.css?v=forecast-accuracy">
 </head>
 <body>
   <header class="site-header">
@@ -101,6 +101,11 @@
           <table id="forecast-detail-table" class="forecast-detail-table" aria-label="Actual versus forecast and prior year by quarter and region"></table>
         </div>
       </div>
+      <div class="chart-card forecast-accuracy-card">
+        <h3>Forecast Accuracy (MAPE)</h3>
+        <table id="forecast-accuracy-table" class="forecast-accuracy-table" aria-label="Mean absolute percentage error by forecast metric"></table>
+        <p class="chart-caption">Lower is better — this is the average forecast error across all 32 region-quarter combinations per metric.</p>
+      </div>
     </section>
 
     <section id="segmentation" class="tab-section" aria-labelledby="segmentation-heading">
@@ -148,10 +153,10 @@
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <script src="js/insightEngine.js?v=lost-reason-trend"></script>
-  <script src="js/forecastEngine.js?v=lost-reason-trend"></script>
-  <script src="js/cacRoiEngine.js?v=lost-reason-trend"></script>
-  <script src="js/repScorecardEngine.js?v=lost-reason-trend"></script>
-  <script src="js/main.js?v=lost-reason-trend"></script>
+  <script src="js/insightEngine.js?v=forecast-accuracy"></script>
+  <script src="js/forecastEngine.js?v=forecast-accuracy"></script>
+  <script src="js/cacRoiEngine.js?v=forecast-accuracy"></script>
+  <script src="js/repScorecardEngine.js?v=forecast-accuracy"></script>
+  <script src="js/main.js?v=forecast-accuracy"></script>
 </body>
 </html>

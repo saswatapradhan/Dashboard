@@ -1651,6 +1651,78 @@ function logForecastDetailValidation(itfRows, itpyRows) {
   if (invalidItpy.length) console.table(invalidItpy);
 }
 
+function formatForecastMetricLabel(metric) {
+  return metric === "ClosedWon" ? "Closed Won" : metric;
+}
+
+function renderForecastAccuracy(leads, forecastData) {
+  const table = document.getElementById("forecast-accuracy-table");
+  if (!table) return [];
+
+  const rows = [...ForecastEngine.computeForecastAccuracy(leads, forecastData)].sort((a, b) => {
+    if (a.mape == null && b.mape == null) return 0;
+    if (a.mape == null) return 1;
+    if (b.mape == null) return -1;
+    return a.mape - b.mape;
+  });
+
+  table.innerHTML = `<thead><tr>
+      <th scope="col">Metric</th>
+      <th scope="col">MAPE</th>
+    </tr></thead><tbody>${rows
+      .map(
+        (row) => `<tr>
+        <td>${formatForecastMetricLabel(row.metric)}</td>
+        <td>${row.mape == null || !Number.isFinite(row.mape) ? "n/a" : `${row.mape.toFixed(1)}%`}</td>
+      </tr>`
+      )
+      .join("")}</tbody>`;
+
+  return rows;
+}
+
+function logForecastAccuracyValidation(leads, forecastData) {
+  const rows = ForecastEngine.computeForecastAccuracy(leads, forecastData);
+  const byMetric = Object.fromEntries(rows.map((row) => [row.metric, row]));
+  const revenueMape = byMetric.Revenue?.mape;
+  const earlyFunnelMapes = ["Leads", "MQL", "SQL"].map((metric) => byMetric[metric]?.mape);
+  const revenueHigherThanEarlyFunnel = earlyFunnelMapes.every(
+    (mape) => Number.isFinite(revenueMape) && Number.isFinite(mape) && revenueMape > mape
+  );
+
+  console.log("Forecast Accuracy (MAPE) validation");
+  console.log("a. MAPE by metric");
+  console.table(
+    rows.map((row) => ({
+      metric: row.metric,
+      mape: row.mape,
+      mapeDisplay: row.mape == null ? "n/a" : `${row.mape.toFixed(1)}%`,
+      excludedZeroActualCount: row.excludedZeroActualCount,
+    }))
+  );
+
+  const itfRows = ForecastEngine.computeITF(leads, forecastData);
+  const apacQ4 = itfRows.find((row) => row.Quarter === "Q4 2026" && row.Region === "APAC");
+  const apacRevenueError =
+    apacQ4 && apacQ4.actual.Revenue
+      ? (Math.abs(apacQ4.actual.Revenue - apacQ4.forecast.Revenue) / apacQ4.actual.Revenue) * 100
+      : null;
+
+  console.log("b. Revenue MAPE vs Leads/MQL/SQL");
+  console.table([
+    {
+      leadsMape: byMetric.Leads?.mape,
+      mqlMape: byMetric.MQL?.mape,
+      sqlMape: byMetric.SQL?.mape,
+      revenueMape,
+      revenueHigherThanEarlyFunnel,
+      apacQ4RevenueActual: apacQ4?.actual.Revenue ?? null,
+      apacQ4RevenueForecast: apacQ4?.forecast.Revenue ?? null,
+      apacQ4RevenueAbsPctError: apacRevenueError,
+    },
+  ]);
+}
+
 function setupForecastDetail(leads, forecastData) {
   const select = document.getElementById("forecast-detail-metric");
   if (!select) return;
@@ -1771,6 +1843,7 @@ async function initDashboard() {
   let trendsChartRendered = false;
   let monthlyTrendRendered = false;
   let forecastDetailRendered = false;
+  let forecastAccuracyRendered = false;
   let lostReasonTrendRendered = false;
   let dashboardLeads = null;
   let dashboardForecast = null;
@@ -1791,6 +1864,11 @@ async function initDashboard() {
     if (!forecastDetailRendered && dashboardLeads && dashboardForecast) {
       setupForecastDetail(dashboardLeads, dashboardForecast);
       forecastDetailRendered = true;
+    }
+
+    if (!forecastAccuracyRendered && dashboardLeads && dashboardForecast) {
+      renderForecastAccuracy(dashboardLeads, dashboardForecast);
+      forecastAccuracyRendered = true;
     }
   }
 
@@ -1824,6 +1902,7 @@ async function initDashboard() {
   renderRepScorecard(leads);
   renderInsights(InsightEngine.generateInsights(leads));
   logLostReasonTrendValidation(leads);
+  logForecastAccuracyValidation(leads, forecastData);
 
   logOverviewForecastValidation(leads, forecastData);
   logWoWTrendValidation(leads);
