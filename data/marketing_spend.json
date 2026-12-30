@@ -1,0 +1,1122 @@
+[
+  {
+    "Quarter": "Q1 2025",
+    "Region": "APAC",
+    "Lead_Source": "Outbound",
+    "Spend": 76980,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q1 2025",
+    "Region": "APAC",
+    "Lead_Source": "Paid Search",
+    "Spend": 40544,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q1 2025",
+    "Region": "APAC",
+    "Lead_Source": "Partner",
+    "Spend": 10531,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q1 2025",
+    "Region": "APAC",
+    "Lead_Source": "Referral",
+    "Spend": 5522,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q1 2025",
+    "Region": "APAC",
+    "Lead_Source": "Webinar",
+    "Spend": 21444,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q1 2025",
+    "Region": "EMEA",
+    "Lead_Source": "Outbound",
+    "Spend": 90038,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q1 2025",
+    "Region": "EMEA",
+    "Lead_Source": "Paid Search",
+    "Spend": 53072,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q1 2025",
+    "Region": "EMEA",
+    "Lead_Source": "Partner",
+    "Spend": 16598,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q1 2025",
+    "Region": "EMEA",
+    "Lead_Source": "Referral",
+    "Spend": 9878,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q1 2025",
+    "Region": "EMEA",
+    "Lead_Source": "Webinar",
+    "Spend": 35373,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q1 2025",
+    "Region": "LATAM",
+    "Lead_Source": "Outbound",
+    "Spend": 30117,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q1 2025",
+    "Region": "LATAM",
+    "Lead_Source": "Paid Search",
+    "Spend": 17389,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q1 2025",
+    "Region": "LATAM",
+    "Lead_Source": "Partner",
+    "Spend": 5821,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q1 2025",
+    "Region": "LATAM",
+    "Lead_Source": "Referral",
+    "Spend": 2472,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q1 2025",
+    "Region": "LATAM",
+    "Lead_Source": "Webinar",
+    "Spend": 8240,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q1 2025",
+    "Region": "NA",
+    "Lead_Source": "Outbound",
+    "Spend": 96768,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q1 2025",
+    "Region": "NA",
+    "Lead_Source": "Paid Search",
+    "Spend": 70915,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q1 2025",
+    "Region": "NA",
+    "Lead_Source": "Partner",
+    "Spend": 20934,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q1 2025",
+    "Region": "NA",
+    "Lead_Source": "Referral",
+    "Spend": 10032,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q1 2025",
+    "Region": "NA",
+    "Lead_Source": "Webinar",
+    "Spend": 31141,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q2 2025",
+    "Region": "APAC",
+    "Lead_Source": "Outbound",
+    "Spend": 67357,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q2 2025",
+    "Region": "APAC",
+    "Lead_Source": "Paid Search",
+    "Spend": 34590,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q2 2025",
+    "Region": "APAC",
+    "Lead_Source": "Partner",
+    "Spend": 9913,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q2 2025",
+    "Region": "APAC",
+    "Lead_Source": "Referral",
+    "Spend": 5478,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q2 2025",
+    "Region": "APAC",
+    "Lead_Source": "Webinar",
+    "Spend": 18397,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q2 2025",
+    "Region": "EMEA",
+    "Lead_Source": "Outbound",
+    "Spend": 76344,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q2 2025",
+    "Region": "EMEA",
+    "Lead_Source": "Paid Search",
+    "Spend": 55032,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q2 2025",
+    "Region": "EMEA",
+    "Lead_Source": "Partner",
+    "Spend": 16622,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q2 2025",
+    "Region": "EMEA",
+    "Lead_Source": "Referral",
+    "Spend": 10777,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q2 2025",
+    "Region": "EMEA",
+    "Lead_Source": "Webinar",
+    "Spend": 24408,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q2 2025",
+    "Region": "LATAM",
+    "Lead_Source": "Outbound",
+    "Spend": 28588,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q2 2025",
+    "Region": "LATAM",
+    "Lead_Source": "Paid Search",
+    "Spend": 14921,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q2 2025",
+    "Region": "LATAM",
+    "Lead_Source": "Partner",
+    "Spend": 5919,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q2 2025",
+    "Region": "LATAM",
+    "Lead_Source": "Referral",
+    "Spend": 2196,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q2 2025",
+    "Region": "LATAM",
+    "Lead_Source": "Webinar",
+    "Spend": 7897,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q2 2025",
+    "Region": "NA",
+    "Lead_Source": "Outbound",
+    "Spend": 85215,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q2 2025",
+    "Region": "NA",
+    "Lead_Source": "Paid Search",
+    "Spend": 48755,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q2 2025",
+    "Region": "NA",
+    "Lead_Source": "Partner",
+    "Spend": 18726,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q2 2025",
+    "Region": "NA",
+    "Lead_Source": "Referral",
+    "Spend": 9803,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q2 2025",
+    "Region": "NA",
+    "Lead_Source": "Webinar",
+    "Spend": 38078,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q3 2025",
+    "Region": "APAC",
+    "Lead_Source": "Outbound",
+    "Spend": 54960,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q3 2025",
+    "Region": "APAC",
+    "Lead_Source": "Paid Search",
+    "Spend": 35005,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q3 2025",
+    "Region": "APAC",
+    "Lead_Source": "Partner",
+    "Spend": 13385,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q3 2025",
+    "Region": "APAC",
+    "Lead_Source": "Referral",
+    "Spend": 5193,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q3 2025",
+    "Region": "APAC",
+    "Lead_Source": "Webinar",
+    "Spend": 19538,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q3 2025",
+    "Region": "EMEA",
+    "Lead_Source": "Outbound",
+    "Spend": 83691,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q3 2025",
+    "Region": "EMEA",
+    "Lead_Source": "Paid Search",
+    "Spend": 57109,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q3 2025",
+    "Region": "EMEA",
+    "Lead_Source": "Partner",
+    "Spend": 16454,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q3 2025",
+    "Region": "EMEA",
+    "Lead_Source": "Referral",
+    "Spend": 8337,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q3 2025",
+    "Region": "EMEA",
+    "Lead_Source": "Webinar",
+    "Spend": 27604,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q3 2025",
+    "Region": "LATAM",
+    "Lead_Source": "Outbound",
+    "Spend": 18671,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q3 2025",
+    "Region": "LATAM",
+    "Lead_Source": "Paid Search",
+    "Spend": 15567,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q3 2025",
+    "Region": "LATAM",
+    "Lead_Source": "Partner",
+    "Spend": 4836,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q3 2025",
+    "Region": "LATAM",
+    "Lead_Source": "Referral",
+    "Spend": 2188,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q3 2025",
+    "Region": "LATAM",
+    "Lead_Source": "Webinar",
+    "Spend": 7181,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q3 2025",
+    "Region": "NA",
+    "Lead_Source": "Outbound",
+    "Spend": 129285,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q3 2025",
+    "Region": "NA",
+    "Lead_Source": "Paid Search",
+    "Spend": 57196,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q3 2025",
+    "Region": "NA",
+    "Lead_Source": "Partner",
+    "Spend": 21297,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q3 2025",
+    "Region": "NA",
+    "Lead_Source": "Referral",
+    "Spend": 8404,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q3 2025",
+    "Region": "NA",
+    "Lead_Source": "Webinar",
+    "Spend": 28506,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q4 2025",
+    "Region": "APAC",
+    "Lead_Source": "Outbound",
+    "Spend": 63925,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q4 2025",
+    "Region": "APAC",
+    "Lead_Source": "Paid Search",
+    "Spend": 43657,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q4 2025",
+    "Region": "APAC",
+    "Lead_Source": "Partner",
+    "Spend": 12416,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q4 2025",
+    "Region": "APAC",
+    "Lead_Source": "Referral",
+    "Spend": 7770,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q4 2025",
+    "Region": "APAC",
+    "Lead_Source": "Webinar",
+    "Spend": 20869,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q4 2025",
+    "Region": "EMEA",
+    "Lead_Source": "Outbound",
+    "Spend": 102740,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q4 2025",
+    "Region": "EMEA",
+    "Lead_Source": "Paid Search",
+    "Spend": 61115,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q4 2025",
+    "Region": "EMEA",
+    "Lead_Source": "Partner",
+    "Spend": 19277,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q4 2025",
+    "Region": "EMEA",
+    "Lead_Source": "Referral",
+    "Spend": 7918,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q4 2025",
+    "Region": "EMEA",
+    "Lead_Source": "Webinar",
+    "Spend": 28596,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q4 2025",
+    "Region": "LATAM",
+    "Lead_Source": "Outbound",
+    "Spend": 25293,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q4 2025",
+    "Region": "LATAM",
+    "Lead_Source": "Paid Search",
+    "Spend": 17153,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q4 2025",
+    "Region": "LATAM",
+    "Lead_Source": "Partner",
+    "Spend": 4819,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q4 2025",
+    "Region": "LATAM",
+    "Lead_Source": "Referral",
+    "Spend": 2880,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q4 2025",
+    "Region": "LATAM",
+    "Lead_Source": "Webinar",
+    "Spend": 10349,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q4 2025",
+    "Region": "NA",
+    "Lead_Source": "Outbound",
+    "Spend": 115833,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q4 2025",
+    "Region": "NA",
+    "Lead_Source": "Paid Search",
+    "Spend": 76109,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q4 2025",
+    "Region": "NA",
+    "Lead_Source": "Partner",
+    "Spend": 23398,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q4 2025",
+    "Region": "NA",
+    "Lead_Source": "Referral",
+    "Spend": 10633,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q4 2025",
+    "Region": "NA",
+    "Lead_Source": "Webinar",
+    "Spend": 33406,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q1 2026",
+    "Region": "APAC",
+    "Lead_Source": "Outbound",
+    "Spend": 67543,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q1 2026",
+    "Region": "APAC",
+    "Lead_Source": "Paid Search",
+    "Spend": 37408,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q1 2026",
+    "Region": "APAC",
+    "Lead_Source": "Partner",
+    "Spend": 11777,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q1 2026",
+    "Region": "APAC",
+    "Lead_Source": "Referral",
+    "Spend": 8732,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q1 2026",
+    "Region": "APAC",
+    "Lead_Source": "Webinar",
+    "Spend": 20927,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q1 2026",
+    "Region": "EMEA",
+    "Lead_Source": "Outbound",
+    "Spend": 96834,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q1 2026",
+    "Region": "EMEA",
+    "Lead_Source": "Paid Search",
+    "Spend": 64703,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q1 2026",
+    "Region": "EMEA",
+    "Lead_Source": "Partner",
+    "Spend": 22420,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q1 2026",
+    "Region": "EMEA",
+    "Lead_Source": "Referral",
+    "Spend": 11713,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q1 2026",
+    "Region": "EMEA",
+    "Lead_Source": "Webinar",
+    "Spend": 35524,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q1 2026",
+    "Region": "LATAM",
+    "Lead_Source": "Outbound",
+    "Spend": 33044,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q1 2026",
+    "Region": "LATAM",
+    "Lead_Source": "Paid Search",
+    "Spend": 15343,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q1 2026",
+    "Region": "LATAM",
+    "Lead_Source": "Partner",
+    "Spend": 5244,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q1 2026",
+    "Region": "LATAM",
+    "Lead_Source": "Referral",
+    "Spend": 2158,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q1 2026",
+    "Region": "LATAM",
+    "Lead_Source": "Webinar",
+    "Spend": 8395,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q1 2026",
+    "Region": "NA",
+    "Lead_Source": "Outbound",
+    "Spend": 99116,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q1 2026",
+    "Region": "NA",
+    "Lead_Source": "Paid Search",
+    "Spend": 76567,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q1 2026",
+    "Region": "NA",
+    "Lead_Source": "Partner",
+    "Spend": 21499,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q1 2026",
+    "Region": "NA",
+    "Lead_Source": "Referral",
+    "Spend": 10095,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q1 2026",
+    "Region": "NA",
+    "Lead_Source": "Webinar",
+    "Spend": 42695,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q2 2026",
+    "Region": "APAC",
+    "Lead_Source": "Outbound",
+    "Spend": 55913,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q2 2026",
+    "Region": "APAC",
+    "Lead_Source": "Paid Search",
+    "Spend": 42674,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q2 2026",
+    "Region": "APAC",
+    "Lead_Source": "Partner",
+    "Spend": 12014,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q2 2026",
+    "Region": "APAC",
+    "Lead_Source": "Referral",
+    "Spend": 5794,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q2 2026",
+    "Region": "APAC",
+    "Lead_Source": "Webinar",
+    "Spend": 17777,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q2 2026",
+    "Region": "EMEA",
+    "Lead_Source": "Outbound",
+    "Spend": 94539,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q2 2026",
+    "Region": "EMEA",
+    "Lead_Source": "Paid Search",
+    "Spend": 60793,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q2 2026",
+    "Region": "EMEA",
+    "Lead_Source": "Partner",
+    "Spend": 13348,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q2 2026",
+    "Region": "EMEA",
+    "Lead_Source": "Referral",
+    "Spend": 9890,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q2 2026",
+    "Region": "EMEA",
+    "Lead_Source": "Webinar",
+    "Spend": 27284,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q2 2026",
+    "Region": "LATAM",
+    "Lead_Source": "Outbound",
+    "Spend": 28289,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q2 2026",
+    "Region": "LATAM",
+    "Lead_Source": "Paid Search",
+    "Spend": 12515,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q2 2026",
+    "Region": "LATAM",
+    "Lead_Source": "Partner",
+    "Spend": 5560,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q2 2026",
+    "Region": "LATAM",
+    "Lead_Source": "Referral",
+    "Spend": 3124,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q2 2026",
+    "Region": "LATAM",
+    "Lead_Source": "Webinar",
+    "Spend": 12167,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q2 2026",
+    "Region": "NA",
+    "Lead_Source": "Outbound",
+    "Spend": 99621,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q2 2026",
+    "Region": "NA",
+    "Lead_Source": "Paid Search",
+    "Spend": 71461,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q2 2026",
+    "Region": "NA",
+    "Lead_Source": "Partner",
+    "Spend": 21854,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q2 2026",
+    "Region": "NA",
+    "Lead_Source": "Referral",
+    "Spend": 8487,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q2 2026",
+    "Region": "NA",
+    "Lead_Source": "Webinar",
+    "Spend": 35193,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q3 2026",
+    "Region": "APAC",
+    "Lead_Source": "Outbound",
+    "Spend": 69436,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q3 2026",
+    "Region": "APAC",
+    "Lead_Source": "Paid Search",
+    "Spend": 41223,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q3 2026",
+    "Region": "APAC",
+    "Lead_Source": "Partner",
+    "Spend": 14402,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q3 2026",
+    "Region": "APAC",
+    "Lead_Source": "Referral",
+    "Spend": 6940,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q3 2026",
+    "Region": "APAC",
+    "Lead_Source": "Webinar",
+    "Spend": 21104,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q3 2026",
+    "Region": "EMEA",
+    "Lead_Source": "Outbound",
+    "Spend": 77848,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q3 2026",
+    "Region": "EMEA",
+    "Lead_Source": "Paid Search",
+    "Spend": 51843,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q3 2026",
+    "Region": "EMEA",
+    "Lead_Source": "Partner",
+    "Spend": 14415,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q3 2026",
+    "Region": "EMEA",
+    "Lead_Source": "Referral",
+    "Spend": 8813,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q3 2026",
+    "Region": "EMEA",
+    "Lead_Source": "Webinar",
+    "Spend": 25456,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q3 2026",
+    "Region": "LATAM",
+    "Lead_Source": "Outbound",
+    "Spend": 29972,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q3 2026",
+    "Region": "LATAM",
+    "Lead_Source": "Paid Search",
+    "Spend": 17620,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q3 2026",
+    "Region": "LATAM",
+    "Lead_Source": "Partner",
+    "Spend": 4061,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q3 2026",
+    "Region": "LATAM",
+    "Lead_Source": "Referral",
+    "Spend": 2420,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q3 2026",
+    "Region": "LATAM",
+    "Lead_Source": "Webinar",
+    "Spend": 8669,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q3 2026",
+    "Region": "NA",
+    "Lead_Source": "Outbound",
+    "Spend": 118862,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q3 2026",
+    "Region": "NA",
+    "Lead_Source": "Paid Search",
+    "Spend": 78519,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q3 2026",
+    "Region": "NA",
+    "Lead_Source": "Partner",
+    "Spend": 31582,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q3 2026",
+    "Region": "NA",
+    "Lead_Source": "Referral",
+    "Spend": 10534,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q3 2026",
+    "Region": "NA",
+    "Lead_Source": "Webinar",
+    "Spend": 31503,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q4 2026",
+    "Region": "APAC",
+    "Lead_Source": "Outbound",
+    "Spend": 62621,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q4 2026",
+    "Region": "APAC",
+    "Lead_Source": "Paid Search",
+    "Spend": 40259,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q4 2026",
+    "Region": "APAC",
+    "Lead_Source": "Partner",
+    "Spend": 13997,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q4 2026",
+    "Region": "APAC",
+    "Lead_Source": "Referral",
+    "Spend": 6428,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q4 2026",
+    "Region": "APAC",
+    "Lead_Source": "Webinar",
+    "Spend": 23605,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q4 2026",
+    "Region": "EMEA",
+    "Lead_Source": "Outbound",
+    "Spend": 95360,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q4 2026",
+    "Region": "EMEA",
+    "Lead_Source": "Paid Search",
+    "Spend": 68370,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q4 2026",
+    "Region": "EMEA",
+    "Lead_Source": "Partner",
+    "Spend": 23260,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q4 2026",
+    "Region": "EMEA",
+    "Lead_Source": "Referral",
+    "Spend": 10691,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q4 2026",
+    "Region": "EMEA",
+    "Lead_Source": "Webinar",
+    "Spend": 29527,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q4 2026",
+    "Region": "LATAM",
+    "Lead_Source": "Outbound",
+    "Spend": 28048,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q4 2026",
+    "Region": "LATAM",
+    "Lead_Source": "Paid Search",
+    "Spend": 15899,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q4 2026",
+    "Region": "LATAM",
+    "Lead_Source": "Partner",
+    "Spend": 7206,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q4 2026",
+    "Region": "LATAM",
+    "Lead_Source": "Referral",
+    "Spend": 4161,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q4 2026",
+    "Region": "LATAM",
+    "Lead_Source": "Webinar",
+    "Spend": 10253,
+    "CPL_Used": 120
+  },
+  {
+    "Quarter": "Q4 2026",
+    "Region": "NA",
+    "Lead_Source": "Outbound",
+    "Spend": 137639,
+    "CPL_Used": 300
+  },
+  {
+    "Quarter": "Q4 2026",
+    "Region": "NA",
+    "Lead_Source": "Paid Search",
+    "Spend": 67618,
+    "CPL_Used": 180
+  },
+  {
+    "Quarter": "Q4 2026",
+    "Region": "NA",
+    "Lead_Source": "Partner",
+    "Spend": 20613,
+    "CPL_Used": 100
+  },
+  {
+    "Quarter": "Q4 2026",
+    "Region": "NA",
+    "Lead_Source": "Referral",
+    "Spend": 10504,
+    "CPL_Used": 50
+  },
+  {
+    "Quarter": "Q4 2026",
+    "Region": "NA",
+    "Lead_Source": "Webinar",
+    "Spend": 33820,
+    "CPL_Used": 120
+  }
+]
