@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PayPal Lead-to-Conversion Sales Analytics Dashboard</title>
-  <link rel="stylesheet" href="css/style.css?v=definition-tooltips">
+  <link rel="stylesheet" href="css/style.css?v=story-tab">
 </head>
 <body>
   <header class="site-header">
@@ -20,6 +20,7 @@
     <button type="button" class="tab-button" data-tab="trends">Trends</button>
     <button type="button" class="tab-button" data-tab="segmentation">Segmentation</button>
     <button type="button" class="tab-button" data-tab="insights">Insights</button>
+    <button type="button" class="tab-button" data-tab="story">Story</button>
   </nav>
 
   <main class="dashboard-main">
@@ -208,13 +209,26 @@
       </div>
       <div class="funnel-tooltip" hidden></div>
     </section>
+
+    <section id="story" class="tab-section" aria-labelledby="story-heading">
+      <h2 id="story-heading" class="section-title">Story</h2>
+      <div class="story-controls" aria-label="Story playback controls">
+        <button type="button" class="story-control-btn" id="story-play-toggle" aria-pressed="false">Play</button>
+        <button type="button" class="story-control-btn" id="story-prev" aria-label="Previous scene">Prev</button>
+        <button type="button" class="story-control-btn" id="story-next" aria-label="Next scene">Next</button>
+        <div class="story-dots" id="story-dots" role="tablist" aria-label="Story scenes"></div>
+      </div>
+      <div class="chart-card story-scene-card">
+        <div id="story-scene" class="story-scene" aria-live="polite"></div>
+      </div>
+    </section>
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <script src="js/insightEngine.js?v=definition-tooltips"></script>
-  <script src="js/forecastEngine.js?v=definition-tooltips"></script>
-  <script src="js/cacRoiEngine.js?v=definition-tooltips"></script>
-  <script src="js/repScorecardEngine.js?v=definition-tooltips"></script>
-  <script src="js/main.js?v=definition-tooltips-focus3"></script>
+  <script src="js/insightEngine.js?v=story-tab"></script>
+  <script src="js/forecastEngine.js?v=story-tab"></script>
+  <script src="js/cacRoiEngine.js?v=story-tab"></script>
+  <script src="js/repScorecardEngine.js?v=story-tab"></script>
+  <script src="js/main.js?v=story-tab"></script>
 </body>
 </html>

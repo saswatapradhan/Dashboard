@@ -331,15 +331,15 @@ function formatRoiMultiple(value) {
   return value == null || !Number.isFinite(value) ? "—" : `${value.toFixed(2)}x`;
 }
 
-function renderChannelPerformance(leads, spendData) {
+function renderChannelPerformance(channelSummary, channelPerformance) {
   const table = document.getElementById("channel-performance-table");
   const note = document.getElementById("channel-performance-note");
   if (!table || !note || !window.CacRoiEngine) return;
 
-  const summary = [...CacRoiEngine.computeChannelSummary(leads, spendData)].sort(
+  const summary = [...channelSummary].sort(
     (a, b) => (b.cohortROI || 0) - (a.cohortROI || 0)
   );
-  const performance = CacRoiEngine.computeChannelPerformance(leads, spendData);
+  const performance = channelPerformance;
   const immatureRow = performance.find(
     (row) => row.Quarter === "Q4 2026" && row.Region === "APAC" && row.Lead_Source === "Outbound"
   );
@@ -371,11 +371,9 @@ function formatScorecardRate(value) {
   return value == null || !Number.isFinite(value) ? "—" : `${value.toFixed(1)}%`;
 }
 
-function renderRepScorecard(leads) {
+function renderRepScorecard(rows) {
   const table = document.getElementById("rep-scorecard-table");
   if (!table || !window.RepScorecardEngine) return;
-
-  const rows = RepScorecardEngine.computeRepScorecard(leads);
 
   table.innerHTML = `<thead><tr>
       <th scope="col">Rep</th>
@@ -412,12 +410,10 @@ function opportunityAgingStaleNote(aging) {
   return `${valuePct} of open pipeline value (${Number(aging.staleCount).toLocaleString("en-US")} deals) has been open 90+ days.`;
 }
 
-function renderOpportunityAging(leads) {
+function renderOpportunityAging(leads, aging) {
   const table = document.getElementById("opportunity-aging-table");
   const staleNote = document.getElementById("opportunity-aging-stale-note");
   if (!table || !window.ForecastEngine) return null;
-
-  const aging = ForecastEngine.computeOpportunityAging(leads);
 
   table.innerHTML = `<thead><tr>
       <th scope="col">Bucket</th>
@@ -633,22 +629,27 @@ function logChannelPerformanceValidation(summary, immatureRow, noteText) {
   ]);
 }
 
-function setupTabSwitching(onTabChange) {
+let tabChangeHandler = null;
+
+function activateTab(targetId) {
   const tabButtons = document.querySelectorAll(".tab-button");
   const tabSections = document.querySelectorAll(".tab-section");
 
-  tabButtons.forEach((button) => {
+  tabButtons.forEach((btn) => btn.classList.toggle("active", btn.dataset.tab === targetId));
+  tabSections.forEach((section) => {
+    section.classList.toggle("active", section.id === targetId);
+  });
+
+  if (typeof tabChangeHandler === "function") {
+    tabChangeHandler(targetId);
+  }
+}
+
+function setupTabSwitching(onTabChange) {
+  tabChangeHandler = onTabChange;
+  document.querySelectorAll(".tab-button").forEach((button) => {
     button.addEventListener("click", () => {
-      const targetId = button.dataset.tab;
-
-      tabButtons.forEach((btn) => btn.classList.toggle("active", btn === button));
-      tabSections.forEach((section) => {
-        section.classList.toggle("active", section.id === targetId);
-      });
-
-      if (typeof onTabChange === "function") {
-        onTabChange(targetId);
-      }
+      activateTab(button.dataset.tab);
     });
   });
 }
@@ -2028,16 +2029,12 @@ function logLeadVelocityRateValidation(leads) {
   ]);
 }
 
-function renderForecastMomentumPanel(leads, forecastData) {
-  const list = document.getElementById("forecast-stat-list");
-  const card = document.getElementById("forecast-momentum-card");
-  const funnelCard = document.querySelector(".overview-funnel-card");
-  if (!list || !card) return;
-
+function buildForecastPanelData(leads, forecastData) {
   const asOf = new Date("2026-12-28");
   const pacing = ForecastEngine.computePacing(leads, forecastData, asOf);
   const globalPace = pacing.rows.find((row) => row.Region === "Global");
-  const itf = findForecastRow(ForecastEngine.computeITF(leads, forecastData), "Q4 2026", "Global");
+  const itfRows = ForecastEngine.computeITF(leads, forecastData);
+  const itf = findForecastRow(itfRows, "Q4 2026", "Global");
   const mom = ForecastEngine.computeMoMTrend(leads);
   const latest = mom[mom.length - 1];
   const previous = mom[mom.length - 2];
@@ -2045,6 +2042,31 @@ function renderForecastMomentumPanel(leads, forecastData) {
   const latestLvr = lvrRows[lvrRows.length - 1];
   const previousLvr = lvrRows[lvrRows.length - 2];
   const coverage = ForecastEngine.computePipelineCoverage(leads, forecastData);
+
+  return {
+    leads,
+    forecastData,
+    pacing,
+    globalPace,
+    itfRows,
+    itf,
+    mom,
+    latest,
+    previous,
+    lvrRows,
+    latestLvr,
+    previousLvr,
+    coverage,
+  };
+}
+
+function renderForecastMomentumPanel(panelData) {
+  const list = document.getElementById("forecast-stat-list");
+  const card = document.getElementById("forecast-momentum-card");
+  const funnelCard = document.querySelector(".overview-funnel-card");
+  if (!list || !card || !panelData) return;
+
+  const { forecastData, globalPace, itf, latest, previous, latestLvr, previousLvr, coverage } = panelData;
 
   const leadsPacing = formatStatPct(globalPace?.pacing.Leads);
   const revenuePacing = formatStatPct(globalPace?.pacing.Revenue);
@@ -2515,6 +2537,625 @@ function renderFunnelChart(funnelCounts) {
   container._funnelObserver.observe(container);
 }
 
+const STORY_SKIN_TONE = "#F2C9A0";
+
+const STORY_CAST = {
+  Maya: {
+    name: "Maya",
+    role: "Sales Rep",
+    hairShape: "cap",
+    hairColor: "#3B2416",
+    outfitColor: "#001c64",
+  },
+  Jordan: {
+    name: "Jordan",
+    role: "Marketing/Channel Lead",
+    hairShape: "side-swept",
+    hairColor: "#6B3F24",
+    outfitColor: "#0070ba",
+  },
+  Priya: {
+    name: "Priya",
+    role: "Sales Ops/Analyst",
+    hairShape: "bun",
+    hairColor: "#1C1410",
+    outfitColor: "#1f9d6a",
+  },
+  Sam: {
+    name: "Sam",
+    role: "VP Sales",
+    hairShape: "flat-top",
+    hairColor: "#4E4740",
+    outfitColor: "#e85d04",
+  },
+};
+
+const STORY_SCENE_CAST = {
+  1: {
+    layout: "ensemble",
+    people: [
+      { name: "Maya", pose: "neutral" },
+      { name: "Jordan", pose: "neutral" },
+      { name: "Priya", pose: "neutral" },
+      { name: "Sam", pose: "neutral" },
+    ],
+  },
+  2: { layout: "side", person: { name: "Priya", pose: "pointing" } },
+  3: { layout: "side", person: { name: "Maya", pose: "walking" } },
+  4: { layout: "side", person: { name: "Sam", pose: "explaining" } },
+  5: { layout: "side", person: { name: "Jordan", pose: "worried" } },
+  6: { layout: "side", person: { name: "Jordan", pose: "pointing" } },
+  7: { layout: "side", person: { name: "Maya", pose: "celebrating" } },
+  8: { layout: "side", person: { name: "Priya", pose: "thumbsup" } },
+  9: { layout: "side", person: { name: "Sam", pose: "explaining" } },
+  10: {
+    layout: "ensemble",
+    people: [
+      { name: "Maya", pose: "celebrating" },
+      { name: "Jordan", pose: "thumbsup" },
+      { name: "Priya", pose: "thumbsup" },
+      { name: "Sam", pose: "celebrating" },
+    ],
+  },
+};
+
+function storyHairSvg(shape, hairColor) {
+  if (shape === "side-swept") {
+    return `<path d="M50 50 C48 28 62 18 86 20 C112 22 120 38 112 52 C104 36 90 32 74 36 C64 38 56 44 50 50Z" fill="${hairColor}"/>
+      <path d="M86 20 C108 16 124 28 118 46 C110 34 98 30 86 28Z" fill="${hairColor}"/>`;
+  }
+  if (shape === "bun") {
+    return `<ellipse cx="80" cy="36" rx="29" ry="16" fill="${hairColor}"/>
+      <circle cx="80" cy="18" r="10" fill="${hairColor}"/>
+      <rect x="52" y="34" width="56" height="12" rx="6" fill="${hairColor}"/>`;
+  }
+  if (shape === "flat-top") {
+    return `<rect x="54" y="16" width="52" height="16" rx="3" fill="${hairColor}"/>
+      <rect x="52" y="28" width="56" height="16" rx="6" fill="${hairColor}"/>`;
+  }
+  return `<ellipse cx="80" cy="36" rx="30" ry="18" fill="${hairColor}"/>
+    <path d="M50 50 C52 32 64 24 80 24 C96 24 108 32 110 50 C98 40 62 40 50 50Z" fill="${hairColor}"/>`;
+}
+
+function storyMouthSvg(pose) {
+  if (pose === "worried") {
+    return `<path d="M70 64 Q80 61 90 64" fill="none" stroke="#7A4A32" stroke-width="2.2" stroke-linecap="round"/>`;
+  }
+  if (pose === "celebrating") {
+    return `<path d="M66 60 Q80 76 94 60" fill="none" stroke="#7A4A32" stroke-width="2.4" stroke-linecap="round"/>`;
+  }
+  if (pose === "thumbsup" || pose === "pointing" || pose === "explaining") {
+    return `<path d="M70 61 Q80 70 90 61" fill="none" stroke="#7A4A32" stroke-width="2.2" stroke-linecap="round"/>`;
+  }
+  return `<path d="M72 62 Q80 67 88 62" fill="none" stroke="#7A4A32" stroke-width="2.2" stroke-linecap="round"/>`;
+}
+
+function storyArmSvg(side, angle, outfitColor) {
+  const shoulderX = side === "left" ? 50 : 110;
+  const rectX = side === "left" ? 44 : 104;
+  return `<rect x="${rectX}" y="86" width="12" height="46" rx="6" fill="${outfitColor}" transform="rotate(${angle} ${shoulderX} 90)"/>`;
+}
+
+function storyPoseLimbs(pose, outfitColor) {
+  if (pose === "pointing") {
+    return {
+      arms: `${storyArmSvg("left", 10, outfitColor)}${storyArmSvg("right", -128, outfitColor)}`,
+      legs: `${storyLegSvg("left", 0)}${storyLegSvg("right", 0)}`,
+    };
+  }
+  if (pose === "worried") {
+    return {
+      arms: `<path d="M46 94 C62 118 98 78 116 108" fill="none" stroke="${outfitColor}" stroke-width="12" stroke-linecap="round"/>
+        <path d="M114 94 C98 118 62 78 44 108" fill="none" stroke="${outfitColor}" stroke-width="12" stroke-linecap="round"/>`,
+      legs: `${storyLegSvg("left", 0)}${storyLegSvg("right", 0)}`,
+    };
+  }
+  if (pose === "celebrating") {
+    return {
+      arms: `${storyArmSvg("left", 128, outfitColor)}${storyArmSvg("right", -128, outfitColor)}`,
+      legs: `${storyLegSvg("left", 0)}${storyLegSvg("right", 0)}`,
+    };
+  }
+  if (pose === "thumbsup") {
+    return {
+      arms: `${storyArmSvg("left", 10, outfitColor)}
+        <path d="M110 94 C124 104 116 124 98 126" fill="none" stroke="${outfitColor}" stroke-width="12" stroke-linecap="round"/>
+        <rect x="86" y="108" width="18" height="18" rx="6" fill="${outfitColor}"/>
+        <rect x="100" y="90" width="10" height="22" rx="5" fill="${outfitColor}"/>`,
+      legs: `${storyLegSvg("left", 0)}${storyLegSvg("right", 0)}`,
+    };
+  }
+  if (pose === "explaining") {
+    return {
+      arms: `${storyArmSvg("left", -28, outfitColor)}${storyArmSvg("right", -22, outfitColor)}
+        <rect x="64" y="108" width="30" height="36" rx="3" fill="#ffffff" stroke="#9aa3b5" stroke-width="1.5"/>
+        <path d="M70 118 H88 M70 126 H88 M70 134 H84" stroke="#9aa3b5" stroke-width="1.6" stroke-linecap="round"/>`,
+      legs: `${storyLegSvg("left", 0)}${storyLegSvg("right", 0)}`,
+    };
+  }
+  if (pose === "walking") {
+    return {
+      arms: `${storyArmSvg("left", 22, outfitColor)}${storyArmSvg("right", -18, outfitColor)}`,
+      legs: `${storyLegSvg("left", -16, 4)}${storyLegSvg("right", 16, -2)}`,
+    };
+  }
+  return {
+    arms: `${storyArmSvg("left", 8, outfitColor)}${storyArmSvg("right", -8, outfitColor)}`,
+    legs: `${storyLegSvg("left", 0)}${storyLegSvg("right", 0)}`,
+  };
+}
+
+function storyLegSvg(side, angle, dx = 0) {
+  const x = (side === "left" ? 62 : 86) + dx;
+  const pivotX = x + 6;
+  return `<rect x="${x}" y="146" width="12" height="44" rx="6" fill="#2c3348" transform="rotate(${angle} ${pivotX} 148)"/>`;
+}
+
+function renderCharacterSvg({ name, pose, outfitColor, hairColor, flip }) {
+  const cast = STORY_CAST[name] || {};
+  const hairShape = cast.hairShape || "cap";
+  const limbs = storyPoseLimbs(pose, outfitColor);
+  const brows =
+    pose === "worried"
+      ? `<path d="M66 42 L74 45" stroke="#7A4A32" stroke-width="2" stroke-linecap="round"/>
+         <path d="M94 42 L86 45" stroke="#7A4A32" stroke-width="2" stroke-linecap="round"/>`
+      : "";
+  const figure = `
+    ${limbs.legs}
+    <rect x="52" y="80" width="56" height="70" rx="16" fill="${outfitColor}"/>
+    ${limbs.arms}
+    <circle cx="80" cy="50" r="28" fill="${STORY_SKIN_TONE}"/>
+    ${storyHairSvg(hairShape, hairColor)}
+    <circle cx="70" cy="50" r="2.6" fill="#1a1f36"/>
+    <circle cx="90" cy="50" r="2.6" fill="#1a1f36"/>
+    ${brows}
+    ${storyMouthSvg(pose)}
+  `;
+
+  return `<svg viewBox="0 0 160 200" role="img" aria-label="${name}, ${pose}">
+    <g${flip ? ' transform="translate(160 0) scale(-1 1)"' : ""}>${figure}</g>
+  </svg>`;
+}
+
+function storyCharacterFigure(person, { small = false, flip = false } = {}) {
+  const cast = STORY_CAST[person.name];
+  return `<figure class="story-character${small ? " story-character-small" : ""}">
+    ${renderCharacterSvg({
+      name: cast.name,
+      pose: person.pose,
+      outfitColor: cast.outfitColor,
+      hairColor: cast.hairColor,
+      flip,
+    })}
+    <figcaption>${cast.name} — ${cast.role}</figcaption>
+  </figure>`;
+}
+
+function wrapStorySceneHtml(scene) {
+  const spec = STORY_SCENE_CAST[scene.id];
+  if (!spec) return scene.html;
+
+  if (spec.layout === "ensemble") {
+    return `<div class="story-scene-layout story-scene-ensemble">
+      <div class="story-scene-copy">${scene.html}</div>
+      <div class="story-cast-row">${spec.people.map((person) => storyCharacterFigure(person, { small: true })).join("")}</div>
+    </div>`;
+  }
+
+  return `<div class="story-scene-layout">
+    <div class="story-cast-slot">${storyCharacterFigure(spec.person)}</div>
+    <div class="story-scene-copy">${scene.html}</div>
+  </div>`;
+}
+
+const STORY_SCENE_COUNT = 10;
+const STORY_AUTO_ADVANCE_MS = 1000;
+
+const storyState = {
+  index: 0,
+  playing: false,
+  timer: null,
+  timerGeneration: 0,
+  scenes: [],
+  data: null,
+  bound: false,
+};
+
+function storyTabIsActive() {
+  return Boolean(document.getElementById("story")?.classList.contains("active"));
+}
+
+function formatStoryPct(value) {
+  return value == null || !Number.isFinite(value) ? "n/a" : `${value.toFixed(1)}%`;
+}
+
+function pickChannelInvestRows(summary) {
+  const rows = (summary || []).filter((row) => row && row.CAC != null && row.cohortROI != null);
+  if (!rows.length) return { best: null, worst: null };
+
+  const lowestCac = rows.reduce((best, row) => (row.CAC < best.CAC ? row : best));
+  const highestRoi = rows.reduce((best, row) => (row.cohortROI > best.cohortROI ? row : best));
+  const highestCac = rows.reduce((worst, row) => (row.CAC > worst.CAC ? row : worst));
+  const lowestRoi = rows.reduce((worst, row) => (row.cohortROI < worst.cohortROI ? row : worst));
+
+  return {
+    best: lowestCac.Lead_Source === highestRoi.Lead_Source ? lowestCac : highestRoi,
+    worst: highestCac.Lead_Source === lowestRoi.Lead_Source ? highestCac : lowestRoi,
+    lowestCac,
+    highestRoi,
+    highestCac,
+    lowestRoi,
+  };
+}
+
+function highConfidenceAnomaly(insights) {
+  return (insights || []).find((insight) => insight.type === "anomaly" && insight.confidenceTier === "High") || null;
+}
+
+function buildStoryScenes(data) {
+  const { kpis, funnelCounts, forecastPanelData, channelSummary, opportunityAging, insights } = data;
+  const leadCount = funnelCounts[0] ? funnelCounts[0].count : 0;
+  const closedWon = funnelCounts.find((stage) => stage.stage === "Closed Won");
+  const closedWonPct = leadCount === 0 || !closedWon ? 0 : (closedWon.count / leadCount) * 100;
+  const globalPace = forecastPanelData.globalPace;
+  const coverage = forecastPanelData.coverage;
+  const anomaly = highConfidenceAnomaly(insights);
+  const topPerformer = (insights || []).find((insight) => insight.type === "top_performer") || null;
+  const lostReasons = (insights || []).find((insight) => insight.type === "lost_reasons") || null;
+  const invest = pickChannelInvestRows(channelSummary);
+  const leadsPacing = formatStatPct(globalPace?.pacing.Leads);
+  const revenuePacing = formatStatPct(globalPace?.pacing.Revenue);
+  const revenueItf = formatStatPct(forecastPanelData.itf?.itf.Revenue);
+  const coverageLabel = pipelineCoverageValue(coverage);
+  const stalePct = formatStoryPct(opportunityAging?.stalePercentOfValue);
+
+  const funnelItems = funnelCounts
+    .map((stage) => {
+      const pctOfLead = leadCount === 0 ? 0 : (stage.count / leadCount) * 100;
+      return `<li><span>${stage.stage}</span><span>${formatFunnelCount(stage.count)} · ${formatFunnelPct(pctOfLead)} of Leads</span></li>`;
+    })
+    .join("");
+
+  const lostItems = (lostReasons?.reasons || [])
+    .map(
+      (item) =>
+        `<li><span>${item.reason}</span><span>${item.count.toLocaleString("en-US")} · ${item.pct.toFixed(1)}%</span></li>`
+    )
+    .join("");
+
+  const investLine =
+    invest.best && invest.worst
+      ? `${invest.best.Lead_Source} is the efficient place to spend: CAC ${formatCacCurrency(invest.best.CAC)} and ROI ${formatRoiMultiple(invest.best.cohortROI)}. ${invest.worst.Lead_Source} is the expensive laggard: CAC ${formatCacCurrency(invest.worst.CAC)} and ROI ${formatRoiMultiple(invest.worst.cohortROI)}.`
+      : "Channel CAC and ROI rows are unavailable.";
+
+  const recapPulse = `Quarter pulse: Leads pacing ${leadsPacing}, revenue pacing ${revenuePacing}, index to forecast ${revenueItf}, pipeline coverage ${coverageLabel}.`;
+  const recapProblem = anomaly
+    ? `${anomaly.source} + ${anomaly.region} SQL→Opportunity conversion fell to ${formatStoryPct(anomaly.recentRate)} from a baseline of ${formatStoryPct(anomaly.baselineRate)} (${formatStoryPct(anomaly.relativeDropPct)} relative drop).`
+    : "No high-confidence conversion anomaly is currently flagged.";
+  const recapLost = lostReasons?.hasDominantReason
+    ? lostReasons.message
+    : "No single lost reason dominates — losses are spread evenly.";
+
+  return [
+    {
+      id: 1,
+      source:
+        "Title uses kpis.totalLeads from computeOverviewKpis(leads); subtext is the requested date-range label.",
+      html: `<p class="story-kicker">Scene 1 of ${STORY_SCENE_COUNT}</p>
+        <h3>${kpis.totalLeads.toLocaleString("en-US")} leads. One funnel. Here's the story.</h3>
+        <p class="story-subtext">Lead to Closed Won — Dec 2024 to Dec 2026</p>`,
+    },
+    {
+      id: 2,
+      source: "kpis.totalLeads from the same computeOverviewKpis(leads) object passed to renderKpiTiles.",
+      html: `<p class="story-kicker">Scene 2 of ${STORY_SCENE_COUNT}</p>
+        <h3>Total Leads</h3>
+        <p class="story-hero-value" id="story-total-leads">${kpis.totalLeads.toLocaleString("en-US")}</p>
+        <p class="story-line">Every deal starts here.</p>`,
+    },
+    {
+      id: 3,
+      source:
+        "funnelCounts from computeFunnelCounts(leads); Closed Won % of Leads uses the same count/leadCount math as the Overview funnel.",
+      html: `<p class="story-kicker">Scene 3 of ${STORY_SCENE_COUNT}</p>
+        <h3>The Funnel</h3>
+        <ul class="story-funnel-list">${funnelItems}</ul>
+        <p class="story-line">Only ${formatFunnelPct(closedWonPct)} of leads become revenue.</p>`,
+    },
+    {
+      id: 4,
+      source:
+        "forecastPanelData.globalPace.pacing, forecastPanelData.itf.itf.Revenue, and forecastPanelData.coverage from buildForecastPanelData — the same snapshot renderForecastMomentumPanel uses.",
+      html: `<p class="story-kicker">Scene 4 of ${STORY_SCENE_COUNT}</p>
+        <h3>Quarter Pulse</h3>
+        <ul class="story-stat-list">
+          <li><span>Pacing — Leads</span><span>${leadsPacing}</span></li>
+          <li><span>Pacing — Revenue</span><span>${revenuePacing}</span></li>
+          <li><span>Index to Forecast</span><span>${revenueItf}</span></li>
+          <li><span>Pipeline Coverage</span><span>${coverageLabel}</span></li>
+        </ul>
+        <p class="story-line">Largely on track this quarter — but let's look closer.</p>`,
+    },
+    {
+      id: 5,
+      source:
+        "High-confidence anomaly object from InsightEngine.generateInsights(leads): recentRate, baselineRate, relativeDropPct.",
+      html: `<p class="story-kicker">Scene 5 of ${STORY_SCENE_COUNT}</p>
+        <h3>The Problem</h3>
+        <p class="story-hero-value">${anomaly ? `${anomaly.source} + ${anomaly.region}` : "No high-confidence anomaly"}</p>
+        <ul class="story-stat-list">
+          <li><span>Recent rate</span><span>${anomaly ? formatStoryPct(anomaly.recentRate) : "n/a"}</span></li>
+          <li><span>Baseline rate</span><span>${anomaly ? formatStoryPct(anomaly.baselineRate) : "n/a"}</span></li>
+          <li><span>Relative drop</span><span>${anomaly ? formatStoryPct(anomaly.relativeDropPct) : "n/a"}</span></li>
+        </ul>
+        <p class="story-line">One channel just broke down.</p>`,
+    },
+    {
+      id: 6,
+      source:
+        "channelSummary from CacRoiEngine.computeChannelSummary(leads, spendData); best/worst rows are the lowest CAC + highest ROI vs highest CAC + lowest ROI.",
+      html: `<p class="story-kicker">Scene 6 of ${STORY_SCENE_COUNT}</p>
+        <h3>Where to Invest</h3>
+        <ul class="story-stat-list">
+          <li><span>Best CAC / ROI</span><span>${invest.best ? `${invest.best.Lead_Source} · ${formatCacCurrency(invest.best.CAC)} · ${formatRoiMultiple(invest.best.cohortROI)}` : "n/a"}</span></li>
+          <li><span>Worst CAC / ROI</span><span>${invest.worst ? `${invest.worst.Lead_Source} · ${formatCacCurrency(invest.worst.CAC)} · ${formatRoiMultiple(invest.worst.cohortROI)}` : "n/a"}</span></li>
+        </ul>
+        <p class="story-line">${investLine}</p>`,
+    },
+    {
+      id: 7,
+      source: "Top performer insight from InsightEngine.generateInsights(leads): source, region, rate, n.",
+      html: `<p class="story-kicker">Scene 7 of ${STORY_SCENE_COUNT}</p>
+        <h3>The Bright Spot</h3>
+        <p class="story-hero-value">${topPerformer ? `${topPerformer.source} + ${topPerformer.region}` : "n/a"}</p>
+        <ul class="story-stat-list">
+          <li><span>SQL→Opportunity rate</span><span>${topPerformer ? formatStoryPct(topPerformer.rate) : "n/a"}</span></li>
+          <li><span>Sample size</span><span>${topPerformer ? `n=${topPerformer.n}` : "n/a"}</span></li>
+        </ul>
+        <p class="story-line">Not everything is struggling — this one is thriving.</p>`,
+    },
+    {
+      id: 8,
+      source:
+        "opportunityAging.stalePercentOfValue from ForecastEngine.computeOpportunityAging(leads) and forecastPanelData.coverage from the Forecast & Momentum snapshot.",
+      html: `<p class="story-kicker">Scene 8 of ${STORY_SCENE_COUNT}</p>
+        <h3>Pipeline Health</h3>
+        <ul class="story-stat-list">
+          <li><span>Stale 90+ pipeline value</span><span>${stalePct}</span></li>
+          <li><span>Pipeline Coverage</span><span>${coverageLabel}</span></li>
+        </ul>
+        <p class="story-line">Pipeline isn't stale, and coverage looks healthy for what's left this quarter.</p>`,
+    },
+    {
+      id: 9,
+      source: "lost_reasons insight from InsightEngine.generateInsights(leads): all five reasons with pct.",
+      html: `<p class="story-kicker">Scene 9 of ${STORY_SCENE_COUNT}</p>
+        <h3>Why Deals Are Lost</h3>
+        <ul class="story-reason-list">${lostItems}</ul>
+        <p class="story-line">No single reason dominates — losses are spread evenly.</p>`,
+    },
+    {
+      id: 10,
+      source:
+        "Recap reuses scene 4 forecastPanelData values, scene 5 high-confidence anomaly fields, and scene 9 lost_reasons takeaway.",
+      html: `<p class="story-kicker">Scene 10 of ${STORY_SCENE_COUNT}</p>
+        <h3>Close</h3>
+        <ul class="story-recap-list">
+          <li>${recapPulse}</li>
+          <li>${recapProblem}</li>
+          <li>${recapLost}</li>
+        </ul>
+        <button type="button" class="story-control-btn story-explore-btn" id="story-explore-dashboard">Explore the full dashboard →</button>`,
+    },
+  ];
+}
+
+function renderStoryDots() {
+  const dots = document.getElementById("story-dots");
+  if (!dots) return;
+  dots.innerHTML = Array.from({ length: STORY_SCENE_COUNT }, (_, index) => {
+    const current = index === storyState.index;
+    return `<button type="button" class="story-dot${current ? " active" : ""}" data-scene="${index}" aria-label="Go to scene ${index + 1}"${current ? ' aria-current="true"' : ""}></button>`;
+  }).join("");
+}
+
+function renderStoryScene() {
+  const sceneEl = document.getElementById("story-scene");
+  const playBtn = document.getElementById("story-play-toggle");
+  const scene = storyState.scenes[storyState.index];
+  if (!sceneEl || !scene) return;
+
+  sceneEl.innerHTML = wrapStorySceneHtml(scene);
+  sceneEl.dataset.scene = String(storyState.index + 1);
+  renderStoryDots();
+
+  if (playBtn) {
+    playBtn.textContent = storyState.playing ? "Pause" : "Play";
+    playBtn.setAttribute("aria-pressed", storyState.playing ? "true" : "false");
+  }
+
+  const exploreBtn = document.getElementById("story-explore-dashboard");
+  if (exploreBtn) {
+    exploreBtn.addEventListener("click", () => {
+      pauseStoryPlayback();
+      activateTab("overview");
+    });
+  }
+}
+
+function stopStoryTimer() {
+  storyState.timerGeneration += 1;
+  if (storyState.timer != null) {
+    clearInterval(storyState.timer);
+    clearTimeout(storyState.timer);
+    storyState.timer = null;
+  }
+}
+
+function pauseStoryPlayback() {
+  storyState.playing = false;
+  stopStoryTimer();
+  const playBtn = document.getElementById("story-play-toggle");
+  if (playBtn) {
+    playBtn.textContent = "Play";
+    playBtn.setAttribute("aria-pressed", "false");
+  }
+}
+
+function startStoryPlayback() {
+  stopStoryTimer();
+  if (storyState.index >= STORY_SCENE_COUNT - 1) {
+    pauseStoryPlayback();
+    return;
+  }
+  storyState.playing = true;
+  const generation = storyState.timerGeneration;
+  storyState.timer = setInterval(() => {
+    if (generation !== storyState.timerGeneration || !storyState.playing) return;
+    if (storyState.index >= STORY_SCENE_COUNT - 1) {
+      pauseStoryPlayback();
+      renderStoryScene();
+      return;
+    }
+    storyState.index += 1;
+    if (storyState.index >= STORY_SCENE_COUNT - 1) {
+      pauseStoryPlayback();
+    }
+    renderStoryScene();
+  }, STORY_AUTO_ADVANCE_MS);
+  renderStoryScene();
+}
+
+function goToStoryScene(index, { manual = false } = {}) {
+  const nextIndex = Math.max(0, Math.min(STORY_SCENE_COUNT - 1, index));
+  if (manual) pauseStoryPlayback();
+  storyState.index = nextIndex;
+  renderStoryScene();
+}
+
+function bindStoryControls() {
+  if (storyState.bound) return;
+  storyState.bound = true;
+
+  document.getElementById("story-play-toggle")?.addEventListener("click", () => {
+    if (storyState.playing) pauseStoryPlayback();
+    else startStoryPlayback();
+    renderStoryScene();
+  });
+  document.getElementById("story-prev")?.addEventListener("click", () => {
+    goToStoryScene(storyState.index - 1, { manual: true });
+  });
+  document.getElementById("story-next")?.addEventListener("click", () => {
+    goToStoryScene(storyState.index + 1, { manual: true });
+  });
+  document.getElementById("story-dots")?.addEventListener("click", (event) => {
+    const dot = event.target.closest(".story-dot");
+    if (!dot) return;
+    goToStoryScene(Number(dot.dataset.scene), { manual: true });
+  });
+  document.addEventListener("keydown", (event) => {
+    if (!storyTabIsActive()) return;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    if (event.key === "ArrowLeft") goToStoryScene(storyState.index - 1, { manual: true });
+    if (event.key === "ArrowRight") goToStoryScene(storyState.index + 1, { manual: true });
+  });
+}
+
+function setupStoryTab(data) {
+  storyState.data = data;
+  storyState.scenes = buildStoryScenes(data);
+  storyState.index = 0;
+  pauseStoryPlayback();
+  bindStoryControls();
+  renderStoryScene();
+}
+
+function logStoryTabValidation(data) {
+  console.log("Story tab validation");
+  console.log("a. Scene number sources (no hardcoded duplicate metrics)");
+  console.table(storyState.scenes.map((scene) => ({ scene: scene.id, source: scene.source })));
+
+  const overviewTotal = document.getElementById("kpi-total-leads")?.textContent.trim() || "";
+  goToStoryScene(1);
+  const scene2Total = document.getElementById("story-total-leads")?.textContent.trim() || "";
+  console.log("b. Scene 2 Total Leads vs Overview tile");
+  console.table([
+    {
+      overviewTotalLeads: overviewTotal,
+      scene2TotalLeads: scene2Total,
+      sameKpisReference: data.kpis === storyState.data.kpis,
+      matches: overviewTotal === scene2Total && data.kpis.totalLeads.toLocaleString("en-US") === scene2Total,
+    },
+  ]);
+
+  const anomaly = highConfidenceAnomaly(data.insights);
+  const insightsMeta =
+    [...document.querySelectorAll("#insights-list .insight-card")].find((card) =>
+      card.querySelector(".insight-kicker")?.textContent.includes("Warning")
+    )?.querySelector(".insight-meta")?.textContent.trim() || "";
+  const expectedMeta = anomaly
+    ? `Recent ${anomaly.recentRate.toFixed(1)}% (n=${anomaly.recentN}) · baseline ${anomaly.baselineRate.toFixed(1)}% (n=${anomaly.baselineN}) · drop ${anomaly.relativeDropPct.toFixed(1)}%`
+    : "";
+  goToStoryScene(4);
+  const scene5Text = document.getElementById("story-scene")?.textContent || "";
+  console.log("c. Scene 5 anomaly vs Insights High-confidence warning card");
+  console.table([
+    {
+      source: anomaly?.source,
+      region: anomaly?.region,
+      recentRate: anomaly?.recentRate,
+      baselineRate: anomaly?.baselineRate,
+      relativeDropPct: anomaly?.relativeDropPct,
+      insightsMeta,
+      expectedMeta,
+      insightsMatch: insightsMeta === expectedMeta,
+      scene5HasRecent: anomaly ? scene5Text.includes(formatStoryPct(anomaly.recentRate)) : false,
+      scene5HasBaseline: anomaly ? scene5Text.includes(formatStoryPct(anomaly.baselineRate)) : false,
+      scene5HasDrop: anomaly ? scene5Text.includes(formatStoryPct(anomaly.relativeDropPct)) : false,
+    },
+  ]);
+
+  const previouslyActive = document.querySelector(".tab-section.active")?.id || "overview";
+  activateTab("story");
+  goToStoryScene(0);
+  document.getElementById("story-next")?.click();
+  const afterNext = storyState.index;
+  document.getElementById("story-prev")?.click();
+  const afterPrev = storyState.index;
+  document.querySelector('.story-dot[data-scene="6"]')?.click();
+  const afterDot = storyState.index;
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  const afterArrow = storyState.index;
+  document.getElementById("story-play-toggle")?.click();
+  const playingAfterPlay = storyState.playing;
+  document.getElementById("story-play-toggle")?.click();
+  const pausedAfterPause = !storyState.playing;
+  goToStoryScene(STORY_SCENE_COUNT - 1, { manual: true });
+  document.getElementById("story-next")?.click();
+  const stoppedAtTen = storyState.index === STORY_SCENE_COUNT - 1;
+  startStoryPlayback();
+  const playOnLastSceneStopped = !storyState.playing && storyState.index === STORY_SCENE_COUNT - 1;
+  goToStoryScene(0);
+  pauseStoryPlayback();
+  activateTab(previouslyActive);
+
+  console.log("d. Story navigation controls");
+  console.table([
+    {
+      afterNextIsScene2: afterNext === 1,
+      afterPrevIsScene1: afterPrev === 0,
+      afterDotIsScene7: afterDot === 6,
+      afterArrowIsScene8: afterArrow === 7,
+      playStarts: playingAfterPlay,
+      pauseStops: pausedAfterPause,
+      nextFromScene10StopsAt10: stoppedAtTen,
+      playOnScene10DoesNotLoop: playOnLastSceneStopped,
+      autoAdvanceMs: STORY_AUTO_ADVANCE_MS,
+    },
+  ]);
+}
+
 async function initDashboard() {
   let monthlyRates = null;
   let trendsChartRendered = false;
@@ -2561,6 +3202,7 @@ async function initDashboard() {
   setupTabSwitching((tabId) => {
     if (tabId === "trends") renderTrendsTabIfNeeded();
     if (tabId === "insights") renderInsightsTabIfNeeded();
+    if (tabId !== "story") pauseStoryPlayback();
   });
 
   const [leads, forecastData, spendData] = await Promise.all([loadData(), loadForecastData(), loadSpendData()]);
@@ -2577,10 +3219,16 @@ async function initDashboard() {
   renderSegmentationTable(sqlOpportunityGrid);
   renderSegmentationTable(mqlSqlGrid, "mql-sql-segmentation-table");
   logSegmentationHeatmapValidation(sqlOpportunityGrid, mqlSqlGrid);
-  renderChannelPerformance(leads, spendData);
-  renderRepScorecard(leads);
-  renderOpportunityAging(leads);
-  renderInsights(InsightEngine.generateInsights(leads));
+  const channelPerformance = CacRoiEngine.computeChannelPerformance(leads, spendData);
+  const channelSummary = CacRoiEngine.computeChannelSummary(leads, spendData);
+  const repScorecardRows = RepScorecardEngine.computeRepScorecard(leads);
+  const opportunityAging = ForecastEngine.computeOpportunityAging(leads);
+  const insights = InsightEngine.generateInsights(leads);
+  const forecastPanelData = buildForecastPanelData(leads, forecastData);
+  renderChannelPerformance(channelSummary, channelPerformance);
+  renderRepScorecard(repScorecardRows);
+  renderOpportunityAging(leads, opportunityAging);
+  renderInsights(insights);
   logAnomalyConfidenceValidation(leads);
   logLostReasonTrendValidation(leads);
 
@@ -2591,12 +3239,27 @@ async function initDashboard() {
   renderSalesVelocityTile(salesVelocity);
   logSalesVelocityValidation(salesVelocity);
   renderFunnelChart(funnelCounts);
-  renderForecastMomentumPanel(leads, forecastData);
+  renderForecastMomentumPanel(forecastPanelData);
   bindDefinitionTooltips();
   logDefinitionTooltipValidation(leads, forecastData);
   logLeadVelocityRateValidation(leads);
   logPipelineCoverageValidation(leads, forecastData);
-  window.addEventListener("resize", () => renderForecastMomentumPanel(leads, forecastData));
+  window.addEventListener("resize", () => renderForecastMomentumPanel(forecastPanelData));
+
+  setupStoryTab({
+    leads,
+    forecastData,
+    spendData,
+    kpis,
+    funnelCounts,
+    forecastPanelData,
+    channelSummary,
+    channelPerformance,
+    repScorecardRows,
+    opportunityAging,
+    insights,
+  });
+  logStoryTabValidation(storyState.data);
 
   renderTrendsTabIfNeeded();
   renderInsightsTabIfNeeded();
