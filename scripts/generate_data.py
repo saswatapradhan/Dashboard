@@ -47,6 +47,12 @@ BASE_ADVANCE_PROB = {"Lead": 0.55, "MQL": 0.50, "SQL": 0.45, "Opportunity": 0.55
 SEGMENT_MODIFIER = {"SMB": 0.95, "Mid-Market": 1.0, "Enterprise": 1.1}
 STAGE_DWELL_DAYS = {"Lead": (2, 6), "MQL": (3, 10), "SQL": (4, 10), "Opportunity": (7, 21), "Proposal": (5, 18)}
 
+REPS_PER_REGION = 3
+REP_SKILL_MEAN, REP_SKILL_STD = 1.0, 0.12
+REP_SKILL_RANGE = (0.75, 1.25)
+# Separate RNG so owner assignment and skill draws do not reshuffle the original leads.
+rep_rng = np.random.default_rng(7)
+
 def build_daily_weights():
     """Probability of a lead being created on each day (index = days before TODAY)."""
     days_ago = np.arange(WINDOW_DAYS)
@@ -64,7 +70,23 @@ def weighted_choice(options: dict):
     return np.random.choice(list(options.keys()), p=list(options.values()))
 
 
-def generate_lead(lead_id: int) -> dict:
+def advance_prob(stage, segment, source, region, created_date):
+    prob = BASE_ADVANCE_PROB[stage] * SEGMENT_MODIFIER[segment]
+
+    # Anchored to TODAY, so the anomaly always sits in the most recent 42 days of the window.
+    in_anomaly_window = (TODAY - created_date).days <= ANOMALY_WINDOW_DAYS
+    if stage == "SQL" and source == "Outbound" and region == "APAC" and in_anomaly_window:
+        prob *= 0.35  # planted anomaly
+
+    return prob
+
+
+def deal_value_params(segment):
+    base_value = {"SMB": 5000, "Mid-Market": 25000, "Enterprise": 90000}[segment]
+    return base_value, base_value * 0.3
+
+
+def generate_lead(lead_id: int, trace=None) -> dict:
     created_date = TODAY - timedelta(days=int(np.random.choice(WINDOW_DAYS, p=DAILY_WEIGHTS)))
     source, segment, region = weighted_choice(LEAD_SOURCES), weighted_choice(SEGMENTS), weighted_choice(REGIONS)
 
@@ -72,6 +94,7 @@ def generate_lead(lead_id: int) -> dict:
         "lead_id": f"L-{lead_id:05d}", "created_date": created_date.isoformat(),
         "lead_source": source, "segment": segment, "region": region,
         "sales_rep": random.choice(SALES_REPS),
+        "owner": None,
         "mql_date": None, "sql_date": None, "opportunity_date": None,
         "proposal_date": None, "closed_date": None,
         "current_stage": "Lead", "deal_value": None, "lost_reason": None,
@@ -82,21 +105,20 @@ def generate_lead(lead_id: int) -> dict:
 
     for i, stage in enumerate(STAGES[:-1]):
         next_stage = STAGES[i + 1]
-        prob = BASE_ADVANCE_PROB[stage] * SEGMENT_MODIFIER[segment]
+        raw_prob = advance_prob(stage, segment, source, region, created_date)
 
-        # Anchored to TODAY, so the anomaly always sits in the most recent 42 days of the window.
-        in_anomaly_window = (TODAY - created_date).days <= ANOMALY_WINDOW_DAYS
-        if stage == "SQL" and source == "Outbound" and region == "APAC" and in_anomaly_window:
-            prob *= 0.35  # planted anomaly
-
-        prob = min(prob, 0.95)
+        prob = min(raw_prob, 0.95)
         lo, hi = STAGE_DWELL_DAYS[stage]
         dwell = int(np.random.randint(lo, hi + 1))
 
         if days_left < dwell:
             break  # not enough time has passed — lead stays genuinely in-flight
 
-        if np.random.random() > prob:
+        roll = float(np.random.random())
+        if trace is not None:
+            trace[stage] = (raw_prob, roll, cursor_date, dwell)
+
+        if roll > prob:
             record["current_stage"] = "Closed Lost"
             record["lost_reason"] = random.choice(LOST_REASONS)
             record["closed_date"] = (cursor_date + timedelta(days=dwell)).isoformat()
@@ -108,10 +130,92 @@ def generate_lead(lead_id: int) -> dict:
         record[STAGE_DATE_FIELD[next_stage]] = cursor_date.isoformat()
 
         if next_stage == "Opportunity":
-            base_value = {"SMB": 5000, "Mid-Market": 25000, "Enterprise": 90000}[segment]
-            record["deal_value"] = int(np.random.normal(base_value, base_value * 0.3))
+            record["deal_value"] = int(np.random.normal(*deal_value_params(segment)))
 
     return record
+
+
+def skill_factor(stage, skill):
+    # SQL -> Opportunity uses the full skill multiplier.
+    # Opportunity -> Closed Won spans Opportunity -> Proposal -> Closed Won,
+    # so each of those two steps uses sqrt(skill) and the combined close path scales by skill.
+    return skill if stage == "SQL" else skill ** 0.5
+
+
+def apply_rep_skill(record, trace, skill):
+    """Re-evaluate post-SQL outcomes with the rep's skill, reusing the original random draws."""
+    created = date.fromisoformat(record["created_date"])
+    segment = record["segment"]
+    start = STAGES.index("SQL")
+
+    for i in range(start, len(STAGES) - 1):
+        stage, next_stage = STAGES[i], STAGES[i + 1]
+        if stage not in trace:
+            return
+
+        raw_prob, roll, cursor_date, dwell = trace[stage]
+        was_advanced = roll <= min(raw_prob, 0.95)
+        advanced = roll <= min(raw_prob * skill_factor(stage, skill), 0.95)
+        if advanced == was_advanced:
+            if was_advanced:
+                continue
+            return
+
+        step_date = cursor_date + timedelta(days=dwell)
+        if not advanced:
+            for later in STAGES[i + 1:]:
+                record[STAGE_DATE_FIELD[later]] = None
+            if stage == "SQL":
+                record["deal_value"] = None
+            record["current_stage"] = "Closed Lost"
+            record["lost_reason"] = str(rep_rng.choice(LOST_REASONS))
+            record["closed_date"] = step_date.isoformat()
+            return
+
+        # Newly advanced: continue the rest of the funnel with the rep RNG.
+        record["closed_date"], record["lost_reason"] = None, None
+        while True:
+            record["current_stage"] = next_stage
+            record[STAGE_DATE_FIELD[next_stage]] = step_date.isoformat()
+            if next_stage == "Opportunity":
+                record["deal_value"] = int(rep_rng.normal(*deal_value_params(segment)))
+            if next_stage == "Closed Won":
+                return
+
+            i += 1
+            stage, next_stage = STAGES[i], STAGES[i + 1]
+            raw_prob = advance_prob(stage, segment, record["lead_source"], record["region"], created)
+            lo, hi = STAGE_DWELL_DAYS[stage]
+            dwell = int(rep_rng.integers(lo, hi + 1))
+            if (TODAY - step_date).days < dwell:
+                return
+            step_date += timedelta(days=dwell)
+            if float(rep_rng.random()) > min(raw_prob * skill_factor(stage, skill), 0.95):
+                record["current_stage"] = "Closed Lost"
+                record["lost_reason"] = str(rep_rng.choice(LOST_REASONS))
+                record["closed_date"] = step_date.isoformat()
+                return
+
+
+def assign_owners(leads, traces):
+    """Assign a region-specific owner to every lead that reached SQL. Returns {region: {rep: skill}}."""
+    regions = sorted({str(lead["region"]) for lead in leads})
+    pools = {}
+    for region in regions:
+        pools[region] = {
+            f"{region}-Rep{n}": float(np.clip(rep_rng.normal(REP_SKILL_MEAN, REP_SKILL_STD), *REP_SKILL_RANGE))
+            for n in range(1, REPS_PER_REGION + 1)
+        }
+
+    for lead, trace in zip(leads, traces):
+        lead["owner"] = None
+        if lead["sql_date"] is None:
+            continue
+        pool = pools[str(lead["region"])]
+        lead["owner"] = str(rep_rng.choice(list(pool)))
+        apply_rep_skill(lead, trace, pool[lead["owner"]])
+
+    return pools
 
 
 def sql_to_opp(subset):
@@ -179,11 +283,53 @@ def print_validation_summary(df):
         print(f"  {label:<30} {rate:>6.1%} (n={n})")
 
 
+def anomaly_stats(df):
+    days_ago = (pd.Timestamp(TODAY) - pd.to_datetime(df["created_date"])).dt.days
+    is_target = (df["lead_source"] == "Outbound") & (df["region"] == "APAC")
+    recent = sql_to_opp(df[is_target & (days_ago <= ANOMALY_WINDOW_DAYS)])
+    earlier = sql_to_opp(df[is_target & (days_ago > ANOMALY_WINDOW_DAYS)])
+    return recent, earlier
+
+
+def print_owner_summary(df, pools, anomaly_before):
+    print("\n=== Owner validation summary ===")
+    print(f"Leads with null owner:     {int(df['owner'].isna().sum())}")
+    print(f"Leads with assigned owner: {int(df['owner'].notna().sum())}")
+    print(f"Leads reaching SQL:        {int(df['sql_date'].notna().sum())}")
+    print(
+        "Owner assigned iff SQL reached:",
+        bool(((df["sql_date"].notna()) == df["owner"].notna()).all()),
+    )
+
+    print(f"\n  {'Owner':<12}{'Skill':>7}{'Leads':>8}{'SQL->Opp':>11}")
+    for region, pool in pools.items():
+        for rep, skill in pool.items():
+            subset = df[df["owner"] == rep]
+            rate, n = sql_to_opp(subset)
+            print(f"  {rep:<12}{skill:>7.2f}{n:>8}{rate:>11.1%}")
+
+    (before_recent, before_earlier) = anomaly_before
+    (after_recent, after_earlier) = anomaly_stats(df)
+    print(f"\nOutbound+APAC anomaly, last {ANOMALY_WINDOW_DAYS} days (SQL -> Opportunity):")
+    print(f"  Before rep skill, recent: {before_recent[0]:.1%} (n={before_recent[1]})")
+    print(f"  Before rep skill, earlier:{before_earlier[0]:.1%} (n={before_earlier[1]})")
+    print(f"  After rep skill, recent:  {after_recent[0]:.1%} (n={after_recent[1]})")
+    print(f"  After rep skill, earlier: {after_earlier[0]:.1%} (n={after_earlier[1]})")
+    collapse_held = after_recent[0] < after_earlier[0] * 0.5
+    unchanged = after_recent == before_recent and after_earlier == before_earlier
+    print(f"  Collapse still present:   {'yes' if collapse_held else 'NO'}")
+    print(f"  Anomaly rates unchanged:  {'yes' if unchanged else 'no'}")
+
+
 def main():
     base_dir = os.path.dirname(os.path.abspath(__file__))
     out_dir = os.path.join(base_dir, "..", "data")
+    os.makedirs(out_dir, exist_ok=True)
 
-    leads = [generate_lead(i + 1) for i in range(N_LEADS)]
+    traces = [{} for _ in range(N_LEADS)]
+    leads = [generate_lead(i + 1, traces[i]) for i in range(N_LEADS)]
+    anomaly_before = anomaly_stats(pd.DataFrame(leads))
+    pools = assign_owners(leads, traces)
     df = pd.DataFrame(leads)
 
     df.to_csv(os.path.join(out_dir, "leads.csv"), index=False)
@@ -203,6 +349,7 @@ def main():
     print(f"Win rate among resolved leads: {win_rate:.2%}")
 
     print_validation_summary(df)
+    print_owner_summary(df, pools, anomaly_before)
 
 
 if __name__ == "__main__":
