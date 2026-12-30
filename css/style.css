@@ -3,6 +3,19 @@
   --blue: #0070ba;
   --blue-dark: #003087;
   --sky: #009cde;
+  --sky-light: #4db8e8;
+  --color-good: #1f9d6a;
+  --color-warning: #d4a017;
+  --color-bad: #c2410c;
+  --color-good-bg: #c7e8cf;
+  --color-warning-bg: #f6ebae;
+  --color-bad-bg: #f6c9c9;
+  --color-heat-mid: #f8d7b0;
+  --color-accent: #e85d04;
+  --color-neutral: #7a8499;
+  --color-muted-signal: #9aa3b5;
+  --blue-fill: rgba(0, 112, 186, 0.12);
+  --accent-fill: rgba(232, 93, 4, 0.12);
   --bg: #f4f7fb;
   --card: #ffffff;
   --text: #1a1f36;
@@ -334,7 +347,7 @@ body {
 
 .forecast-accuracy-miss-callout {
   border: 1px solid var(--border);
-  border-left: 5px solid #c2410c;
+  border-left: 5px solid var(--color-bad);
   border-radius: var(--radius);
   background: #fff7ed;
   box-shadow: var(--shadow);
@@ -433,15 +446,15 @@ body {
 }
 
 .forecast-detail-table td.itf-green {
-  background: #c7e8cf;
+  background: var(--color-good-bg);
 }
 
 .forecast-detail-table td.itf-amber {
-  background: #f6ebae;
+  background: var(--color-warning-bg);
 }
 
 .forecast-detail-table td.itf-red {
-  background: #f6c9c9;
+  background: var(--color-bad-bg);
 }
 
 .funnel-wrap {
@@ -605,24 +618,24 @@ body {
 }
 
 .heatmap-cell.heat-red {
-  background: #f6c9c9;
+  background: var(--color-bad-bg);
 }
 
 .heatmap-cell.heat-orange {
-  background: #f8d7b0;
+  background: var(--color-heat-mid);
 }
 
 .heatmap-cell.heat-yellow {
-  background: #f6ebae;
+  background: var(--color-warning-bg);
 }
 
 .heatmap-cell.heat-green {
-  background: #c7e8cf;
+  background: var(--color-good-bg);
 }
 
 .heatmap-cell.low-sample {
   background: #fff;
-  border: 1px dashed #7a8499;
+  border: 1px dashed var(--color-neutral);
 }
 
 .heatmap-cell.empty {
@@ -663,7 +676,7 @@ body {
 .insight-card.confidence-lower {
   background: #f7f9fc;
   border-color: #e4e9f1;
-  border-left-color: #9aa3b5;
+  border-left-color: var(--color-muted-signal);
   box-shadow: none;
   padding: 0.7rem 0.85rem;
 }
@@ -693,15 +706,15 @@ body {
 }
 
 .insight-card.severity-warning {
-  border-left-color: #c2410c;
+  border-left-color: var(--color-bad);
 }
 
 .insight-card.severity-warning.confidence-lower {
-  border-left-color: #9aa3b5;
+  border-left-color: var(--color-muted-signal);
 }
 
 .insight-card.severity-positive {
-  border-left-color: #1f9d6a;
+  border-left-color: var(--color-good);
 }
 
 .insight-card.severity-info {
@@ -1271,7 +1284,7 @@ body {
   top: 86px;
   width: 28px;
   height: 34px;
-  border: 1.5px solid #9aa3b5;
+  border: 1.5px solid var(--color-muted-signal);
   border-radius: 3px;
   background: #fff;
   opacity: 0;
@@ -1282,7 +1295,7 @@ body {
   display: block;
   height: 2px;
   margin: 7px 5px 0;
-  background: #9aa3b5;
+  background: var(--color-muted-signal);
 }
 
 .story-handoff-stage.is-handoff .story-handoff-clipboard {

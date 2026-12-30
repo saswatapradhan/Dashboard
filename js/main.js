@@ -14,6 +14,46 @@ const SEGMENT_SOURCES = ["Paid Search", "Referral", "Webinar", "Outbound", "Part
 const SEGMENT_REGIONS = ["NA", "EMEA", "APAC", "LATAM"];
 const LOW_SAMPLE_THRESHOLD = 10;
 
+function cssToken(name, fallback) {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return value || fallback;
+}
+
+function dashboardColors() {
+  return {
+    navy: cssToken("--navy", "#001c64"),
+    blue: cssToken("--blue", "#0070ba"),
+    blueDark: cssToken("--blue-dark", "#003087"),
+    sky: cssToken("--sky", "#009cde"),
+    skyLight: cssToken("--sky-light", "#4db8e8"),
+    good: cssToken("--color-good", "#1f9d6a"),
+    warning: cssToken("--color-warning", "#d4a017"),
+    bad: cssToken("--color-bad", "#c2410c"),
+    accent: cssToken("--color-accent", "#e85d04"),
+    neutral: cssToken("--color-neutral", "#7a8499"),
+    card: cssToken("--card", "#ffffff"),
+    blueFill: cssToken("--blue-fill", "rgba(0, 112, 186, 0.12)"),
+    accentFill: cssToken("--accent-fill", "rgba(232, 93, 4, 0.12)"),
+  };
+}
+
+function funnelColors() {
+  const colors = dashboardColors();
+  return [colors.navy, colors.blueDark, colors.blue, colors.sky, colors.skyLight, colors.good];
+}
+
+function lostReasonColors() {
+  const colors = dashboardColors();
+  return {
+    Budget: colors.navy,
+    Competitor: colors.blue,
+    "No fit": colors.sky,
+    "No response": colors.good,
+    Timing: colors.accent,
+    Unknown: colors.neutral,
+  };
+}
+
 async function loadJson(path, label) {
   const response = await fetch(path);
   if (!response.ok) {
@@ -952,9 +992,9 @@ function renderMonthlyTrendChart(leads) {
           label: "Lead Volume",
           data: trend.map((row) => row.leadVolume),
           yAxisID: "y",
-          borderColor: "#0070ba",
-          backgroundColor: "rgba(0, 112, 186, 0.12)",
-          pointBackgroundColor: "#0070ba",
+          borderColor: dashboardColors().blue,
+          backgroundColor: dashboardColors().blueFill,
+          pointBackgroundColor: dashboardColors().blue,
           pointRadius: 3,
           borderWidth: 2.5,
           tension: 0.2,
@@ -964,9 +1004,9 @@ function renderMonthlyTrendChart(leads) {
           label: "Conversion Rate",
           data: trend.map((row) => row.conversionRate),
           yAxisID: "y1",
-          borderColor: "#e85d04",
-          backgroundColor: "rgba(232, 93, 4, 0.12)",
-          pointBackgroundColor: "#e85d04",
+          borderColor: dashboardColors().accent,
+          backgroundColor: dashboardColors().accentFill,
+          pointBackgroundColor: dashboardColors().accent,
           pointRadius: 3,
           borderWidth: 2.5,
           tension: 0.2,
@@ -1070,9 +1110,9 @@ function renderTrendsChart(monthlyRates) {
         {
           label: "Overall SQL→Opportunity rate",
           data: monthlyRates.overallRates,
-          borderColor: "#0070ba",
-          backgroundColor: "rgba(0, 112, 186, 0.12)",
-          pointBackgroundColor: "#0070ba",
+          borderColor: dashboardColors().blue,
+          backgroundColor: dashboardColors().blueFill,
+          pointBackgroundColor: dashboardColors().blue,
           pointRadius: 3,
           borderWidth: 2.5,
           tension: 0.2,
@@ -1081,10 +1121,10 @@ function renderTrendsChart(monthlyRates) {
         {
           label: "Outbound + APAC SQL→Opportunity rate",
           data: monthlyRates.outboundApacRates,
-          borderColor: "#e85d04",
-          backgroundColor: "rgba(232, 93, 4, 0.12)",
-          pointBackgroundColor: rows.map((row) => (row.isLowConfidence ? "#ffffff" : "#e85d04")),
-          pointBorderColor: "#e85d04",
+          borderColor: dashboardColors().accent,
+          backgroundColor: dashboardColors().accentFill,
+          pointBackgroundColor: rows.map((row) => (row.isLowConfidence ? dashboardColors().card : dashboardColors().accent)),
+          pointBorderColor: dashboardColors().accent,
           pointBorderWidth: rows.map((row) => (row.isLowConfidence ? 2 : 1)),
           pointRadius: 3,
           borderWidth: 2.5,
@@ -1140,18 +1180,12 @@ function insightKicker(insight) {
   return insight.severity;
 }
 
-const LOST_REASON_COLORS = {
-  Budget: "#001c64",
-  Competitor: "#0070ba",
-  "No fit": "#009cde",
-  "No response": "#1f9d6a",
-  Timing: "#e85d04",
-  Unknown: "#7a8499",
-};
 const LOST_REASON_SHARE_MOVE_PP = 10;
 
 function lostReasonColor(reason, index) {
-  return LOST_REASON_COLORS[reason] || FUNNEL_COLORS[index % FUNNEL_COLORS.length];
+  const palette = lostReasonColors();
+  const fallback = funnelColors();
+  return palette[reason] || fallback[index % fallback.length];
 }
 
 function lostReasonTrendCaption(trend) {
@@ -1462,7 +1496,6 @@ function logAnomalyConfidenceValidation(leads) {
   ]);
 }
 
-const FUNNEL_COLORS = ["#001c64", "#003087", "#0070ba", "#009cde", "#4db8e8", "#1f9d6a"];
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 function formatFunnelCount(value) {
@@ -2254,10 +2287,11 @@ function formatForecastMetricLabel(metric) {
 }
 
 function mapeBarColor(mape) {
-  if (mape == null || !Number.isFinite(mape)) return "#7a8499";
-  if (mape < 5) return "#1f9d6a";
-  if (mape <= 10) return "#d4a017";
-  return "#c2410c";
+  const colors = dashboardColors();
+  if (mape == null || !Number.isFinite(mape)) return colors.neutral;
+  if (mape < 5) return colors.good;
+  if (mape <= 10) return colors.warning;
+  return colors.bad;
 }
 
 function formatWorstMissCallout(worstMiss) {
@@ -2477,7 +2511,7 @@ function renderFunnelChart(funnelCounts) {
 
       const polygon = createSvgEl("polygon", {
         points: `${topLeft},${topY} ${topRight},${topY} ${bottomRight},${bottomY} ${bottomLeft},${bottomY}`,
-        fill: FUNNEL_COLORS[index],
+        fill: funnelColors()[index],
       });
 
       const labelText = funnelStageLabel(item.stage, item.count, pctOfLead);
@@ -2546,6 +2580,7 @@ const STORY_CAST = {
     hairShape: "cap",
     hairColor: "#3B2416",
     outfitColor: "#001c64",
+    outfitToken: "--navy",
   },
   Jordan: {
     name: "Jordan",
@@ -2553,6 +2588,7 @@ const STORY_CAST = {
     hairShape: "side-swept",
     hairColor: "#6B3F24",
     outfitColor: "#0070ba",
+    outfitToken: "--blue",
   },
   Priya: {
     name: "Priya",
@@ -2560,6 +2596,7 @@ const STORY_CAST = {
     hairShape: "bun",
     hairColor: "#1C1410",
     outfitColor: "#1f9d6a",
+    outfitToken: "--color-good",
   },
   Sam: {
     name: "Sam",
@@ -2567,6 +2604,7 @@ const STORY_CAST = {
     hairShape: "flat-top",
     hairColor: "#4E4740",
     outfitColor: "#e85d04",
+    outfitToken: "--color-accent",
   },
 };
 
@@ -2731,7 +2769,7 @@ function storyCharacterFigure(person, { small = false, flip = false, enterFrom =
     ${renderCharacterSvg({
       name: cast.name,
       pose,
-      outfitColor: cast.outfitColor,
+      outfitColor: cssToken(cast.outfitToken, cast.outfitColor),
       hairColor: cast.hairColor,
       flip,
     })}
@@ -2801,7 +2839,7 @@ function settleStoryCharacter(figure, poseOverride) {
   svg.outerHTML = renderCharacterSvg({
     name: cast.name,
     pose,
-    outfitColor: cast.outfitColor,
+    outfitColor: cssToken(cast.outfitToken, cast.outfitColor),
     hairColor: cast.hairColor,
     flip,
   });
