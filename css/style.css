@@ -109,7 +109,7 @@ body {
 
 .kpi-row {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 1rem;
   margin-bottom: 1.25rem;
 }
@@ -543,6 +543,10 @@ body {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .kpi-row .kpi-tile:last-child {
+    grid-column: 1 / -1;
+  }
+
   .overview-split {
     grid-template-columns: 1fr;
   }
@@ -555,6 +559,10 @@ body {
 @media (max-width: 560px) {
   .kpi-row {
     grid-template-columns: 1fr;
+  }
+
+  .kpi-row .kpi-tile:last-child {
+    grid-column: auto;
   }
 
   .tab-button {

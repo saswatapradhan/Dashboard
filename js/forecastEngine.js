@@ -1,0 +1,287 @@
+(function (root) {
+  const TODAY = new Date("2026-12-28");
+  const MS_PER_DAY = 1000 * 60 * 60 * 24;
+  const GLOBAL = "Global";
+  const QUARTERS = ["Q1 2025", "Q2 2025", "Q3 2025", "Q4 2025", "Q1 2026", "Q2 2026", "Q3 2026", "Q4 2026"];
+  const METRICS = ["Leads", "MQL", "SQL", "Opportunity", "Proposal", "ClosedWon", "Revenue"];
+
+  // Stage-completion dates for the late funnel; Lost deals also carry a closed_date.
+  const METRIC_RULES = {
+    Leads: (lead) => lead.created_date,
+    MQL: (lead) => (lead.mql_date ? lead.created_date : null),
+    SQL: (lead) => (lead.sql_date ? lead.created_date : null),
+    Opportunity: (lead) => lead.opportunity_date,
+    Proposal: (lead) => lead.proposal_date,
+    ClosedWon: (lead) => (lead.current_stage === "Closed Won" ? lead.closed_date : null),
+    Revenue: (lead) => (lead.current_stage === "Closed Won" ? lead.closed_date : null),
+  };
+
+  // Date-only strings are read as UTC midnight, matching how TODAY is parsed.
+  function parseDate(value) {
+    if (value == null || value === "") return null;
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+
+  function quarterOf(date) {
+    return `Q${Math.floor(date.getUTCMonth() / 3) + 1} ${date.getUTCFullYear()}`;
+  }
+
+  function quarterBounds(label) {
+    const [q, year] = label.split(" ").map((part, i) => (i === 0 ? Number(part.slice(1)) : Number(part)));
+    return {
+      start: new Date(Date.UTC(year, (q - 1) * 3, 1)),
+      end: new Date(Date.UTC(year, q * 3, 0)),
+    };
+  }
+
+  function priorYearQuarter(label) {
+    const [q, year] = label.split(" ");
+    return `${q} ${Number(year) - 1}`;
+  }
+
+  function isoDate(date) {
+    return date.toISOString().slice(0, 10);
+  }
+
+  function ratio(part, whole) {
+    return whole ? (part / whole) * 100 : null;
+  }
+
+  function emptyMetrics() {
+    return Object.fromEntries(METRICS.map((metric) => [metric, 0]));
+  }
+
+  function computeQuarterlyActuals(leads) {
+    const actuals = {};
+    QUARTERS.forEach((quarter) => {
+      actuals[quarter] = { [GLOBAL]: emptyMetrics() };
+    });
+
+    function bucket(lead) {
+      const region = lead.region;
+      METRICS.forEach((metric) => {
+        const date = parseDate(METRIC_RULES[metric](lead));
+        if (!date) return;
+        const quarter = quarterOf(date);
+        if (!actuals[quarter]) return;
+        if (!actuals[quarter][region]) actuals[quarter][region] = emptyMetrics();
+        const value = metric === "Revenue" ? Number(lead.deal_value) || 0 : 1;
+        actuals[quarter][region][metric] += value;
+        actuals[quarter][GLOBAL][metric] += value;
+      });
+    }
+
+    leads.forEach(bucket);
+    return actuals;
+  }
+
+  function computeITF(leads, forecastData) {
+    const actuals = computeQuarterlyActuals(leads);
+    return forecastData.map((forecast) => {
+      const quarterActuals = actuals[forecast.Quarter] || {};
+      const actual = quarterActuals[forecast.Region] || emptyMetrics();
+      const row = { Quarter: forecast.Quarter, Region: forecast.Region, actual: {}, forecast: {}, itf: {} };
+      METRICS.forEach((metric) => {
+        const target = Number(forecast[`Forecast_${metric}`]) || 0;
+        row.actual[metric] = actual[metric];
+        row.forecast[metric] = target;
+        row.itf[metric] = ratio(actual[metric], target);
+      });
+      return row;
+    });
+  }
+
+  function computeITPY(leads) {
+    const actuals = computeQuarterlyActuals(leads);
+    const rows = [];
+    QUARTERS.filter((quarter) => actuals[priorYearQuarter(quarter)]).forEach((quarter) => {
+      const prior = priorYearQuarter(quarter);
+      Object.keys(actuals[quarter]).forEach((region) => {
+        const current = actuals[quarter][region];
+        const previous = actuals[prior][region] || emptyMetrics();
+        const row = {
+          Quarter: quarter,
+          Region: region,
+          PriorQuarter: prior,
+          actual: { ...current },
+          priorActual: { ...previous },
+          itpy: {},
+        };
+        METRICS.forEach((metric) => {
+          row.itpy[metric] = ratio(current[metric], previous[metric]);
+        });
+        rows.push(row);
+      });
+    });
+    return rows;
+  }
+
+  function computePacing(leads, forecastData, asOfDate = TODAY) {
+    const asOf = asOfDate instanceof Date ? asOfDate : parseDate(asOfDate);
+    const quarter = QUARTERS.find((label) => {
+      const { start, end } = quarterBounds(label);
+      return asOf >= start && asOf <= end;
+    });
+    if (!quarter || !asOf) return { Quarter: null, rows: [] };
+
+    const { start, end } = quarterBounds(quarter);
+    const totalDays = (end - start) / MS_PER_DAY + 1;
+    const elapsedDays = Math.min(totalDays, Math.max(0, (asOf - start) / MS_PER_DAY + 1));
+    const elapsedFraction = elapsedDays / totalDays;
+
+    const actualToDate = {};
+    leads.forEach((lead) => {
+      METRICS.forEach((metric) => {
+        const date = parseDate(METRIC_RULES[metric](lead));
+        if (!date || date < start || date > asOf) return;
+        [lead.region, GLOBAL].forEach((region) => {
+          if (!actualToDate[region]) actualToDate[region] = emptyMetrics();
+          actualToDate[region][metric] += metric === "Revenue" ? Number(lead.deal_value) || 0 : 1;
+        });
+      });
+    });
+
+    const rows = forecastData
+      .filter((forecast) => forecast.Quarter === quarter)
+      .map((forecast) => {
+        const actual = actualToDate[forecast.Region] || emptyMetrics();
+        const row = { Quarter: quarter, Region: forecast.Region, actualToDate: {}, proratedForecast: {}, pacing: {} };
+        METRICS.forEach((metric) => {
+          const prorated = (Number(forecast[`Forecast_${metric}`]) || 0) * elapsedFraction;
+          row.actualToDate[metric] = actual[metric];
+          row.proratedForecast[metric] = prorated;
+          row.pacing[metric] = ratio(actual[metric], prorated);
+        });
+        return row;
+      });
+
+    return {
+      Quarter: quarter,
+      asOfDate: isoDate(asOf),
+      elapsedDays,
+      totalDays,
+      elapsedFraction,
+      rows,
+    };
+  }
+
+  function isoWeekStart(date) {
+    const start = new Date(date);
+    const weekday = (start.getUTCDay() + 6) % 7; // Monday = 0
+    start.setUTCDate(start.getUTCDate() - weekday);
+    return start;
+  }
+
+  function computeTrend(leads, periodOf, changeSuffix) {
+    const periods = new Map();
+    function bucket(key) {
+      if (!periods.has(key)) periods.set(key, { periodLabel: key, leadVolume: 0, sql: 0, opportunities: 0 });
+      return periods.get(key);
+    }
+
+    leads.forEach((lead) => {
+      const created = parseDate(lead.created_date);
+      if (created) bucket(periodOf(created)).leadVolume += 1;
+
+      const sqlDate = parseDate(lead.sql_date);
+      if (sqlDate) {
+        const period = bucket(periodOf(sqlDate));
+        period.sql += 1;
+        if (lead.opportunity_date) period.opportunities += 1;
+      }
+    });
+
+    const ordered = [...periods.values()].sort((a, b) => (a.periodLabel < b.periodLabel ? -1 : 1));
+    return ordered.map((period, i) => {
+      const rate = period.sql ? (period.opportunities / period.sql) * 100 : null;
+      const prev = i > 0 ? ordered[i - 1] : null;
+      const prevRate = prev && prev.sql ? (prev.opportunities / prev.sql) * 100 : null;
+      return {
+        periodLabel: period.periodLabel,
+        leadVolume: period.leadVolume,
+        conversionRate: rate,
+        [`leadVolume${changeSuffix}Pct`]: prev && prev.leadVolume ? ((period.leadVolume - prev.leadVolume) / prev.leadVolume) * 100 : null,
+        [`conversionRate${changeSuffix}Pct`]: rate != null && prevRate ? ((rate - prevRate) / prevRate) * 100 : null,
+      };
+    });
+  }
+
+  function computeWoWTrend(leads) {
+    return computeTrend(leads, (date) => isoDate(isoWeekStart(date)), "WoW");
+  }
+
+  function computeMoMTrend(leads) {
+    return computeTrend(leads, (date) => isoDate(date).slice(0, 7), "MoM");
+  }
+
+  function computeLeadVelocityRate(leads) {
+    const months = new Map();
+
+    leads.forEach((lead) => {
+      const mqlDate = parseDate(lead.mql_date);
+      if (!mqlDate) return;
+      const periodLabel = isoDate(mqlDate).slice(0, 7);
+      months.set(periodLabel, (months.get(periodLabel) || 0) + 1);
+    });
+
+    const ordered = [...months.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+    return ordered.map(([periodLabel, mqlCount], index) => {
+      const previousCount = index > 0 ? ordered[index - 1][1] : null;
+      const lvrPercent =
+        previousCount ? ((mqlCount - previousCount) / previousCount) * 100 : null;
+      return { periodLabel, mqlCount, lvrPercent };
+    });
+  }
+
+  function fmt(value, digits = 1) {
+    return value == null ? "n/a" : `${value.toFixed(digits)}%`;
+  }
+
+  function findRow(rows, quarter, region) {
+    return rows.find((row) => row.Quarter === quarter && row.Region === region);
+  }
+
+  // Prints the requested sanity checks; call from the console once data is loaded.
+  function logValidation(leads, forecastData) {
+    const late = ["Opportunity", "Proposal", "ClosedWon", "Revenue"];
+
+    console.log("ForecastEngine validation");
+    const itf = findRow(computeITF(leads, forecastData), "Q4 2026", "APAC");
+    console.log("a. ITF, APAC Q4 2026");
+    console.table(late.map((m) => ({ metric: m, actual: itf.actual[m], forecast: itf.forecast[m], ITF: fmt(itf.itf[m]) })));
+
+    const itpy = findRow(computeITPY(leads), "Q4 2026", "APAC");
+    console.log("b. ITPY, APAC Q4 2026 vs Q4 2025");
+    console.table(late.map((m) => ({ metric: m, "Q4 2025": itpy.priorActual[m], "Q4 2026": itpy.actual[m], ITPY: fmt(itpy.itpy[m]) })));
+
+    const pacing = computePacing(leads, forecastData, "2026-11-15");
+    const global = pacing.rows.find((row) => row.Region === GLOBAL);
+    console.log(`c. Pacing, Global, as of ${pacing.asOfDate} (${pacing.elapsedDays}/${pacing.totalDays} days)`);
+    console.table(["Leads", "Revenue"].map((m) => ({
+      metric: m,
+      actualToDate: global.actualToDate[m],
+      proratedForecast: Math.round(global.proratedForecast[m]),
+      pacing: fmt(global.pacing[m]),
+    })));
+
+    const mom = computeMoMTrend(leads).slice(-4);
+    console.log("d. Last 4 months (MoM)");
+    console.table(mom);
+    return mom;
+  }
+
+  root.ForecastEngine = {
+    TODAY,
+    QUARTERS,
+    METRICS,
+    computeQuarterlyActuals,
+    computeITF,
+    computeITPY,
+    computePacing,
+    computeWoWTrend,
+    computeMoMTrend,
+    computeLeadVelocityRate,
+    logValidation,
+  };
+})(typeof window !== "undefined" ? window : globalThis);

@@ -527,6 +527,36 @@ function computeOverviewKpis(leads) {
   return { totalLeads, winRate, avgDealCycle, openPipelineValue };
 }
 
+function computeAvgClosedWonDealValue(leads) {
+  const closedWon = leads.filter(
+    (lead) => lead.current_stage === "Closed Won" && lead.deal_value != null
+  );
+  if (closedWon.length === 0) return 0;
+  return closedWon.reduce((sum, lead) => sum + Number(lead.deal_value), 0) / closedWon.length;
+}
+
+function computeSalesVelocity(funnelCounts, kpis, leads) {
+  const opportunityStage = funnelCounts.find((stage) => stage.stage === "Opportunity");
+  const opportunityCount = opportunityStage ? opportunityStage.count : 0;
+  const winRatePercent = kpis.winRate;
+  const winRateDecimal = winRatePercent / 100;
+  const avgDealValue = computeAvgClosedWonDealValue(leads);
+  const avgSalesCycleDays = kpis.avgDealCycle;
+  const salesVelocity =
+    avgSalesCycleDays === 0
+      ? null
+      : (opportunityCount * winRateDecimal * avgDealValue) / avgSalesCycleDays;
+
+  return {
+    opportunityCount,
+    winRatePercent,
+    winRateDecimal,
+    avgDealValue,
+    avgSalesCycleDays,
+    salesVelocity,
+  };
+}
+
 function formatCurrency(value) {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -540,6 +570,53 @@ function renderKpiTiles(kpis) {
   document.getElementById("kpi-win-rate").textContent = `${kpis.winRate.toFixed(1)}%`;
   document.getElementById("kpi-avg-cycle").textContent = kpis.avgDealCycle.toFixed(1);
   document.getElementById("kpi-pipeline").textContent = formatCurrency(kpis.openPipelineValue);
+}
+
+function formatSalesVelocity(value) {
+  if (value == null || !Number.isFinite(value)) return "—";
+  return `${formatCurrency(value)}/day`;
+}
+
+function renderSalesVelocityTile(salesVelocity) {
+  const tile = document.getElementById("kpi-sales-velocity");
+  if (!tile) return;
+  tile.textContent = formatSalesVelocity(salesVelocity.salesVelocity);
+}
+
+function logSalesVelocityValidation(salesVelocity) {
+  const renderedWinRate = document.getElementById("kpi-win-rate")?.textContent.trim();
+  const renderedCycle = document.getElementById("kpi-avg-cycle")?.textContent.trim();
+  const expectedWinRate = `${salesVelocity.winRatePercent.toFixed(1)}%`;
+  const expectedCycle = salesVelocity.avgSalesCycleDays.toFixed(1);
+  const formula =
+    `${salesVelocity.opportunityCount} opps × ${salesVelocity.winRatePercent}% win rate × ` +
+    `${formatCurrency(salesVelocity.avgDealValue)} avg deal ÷ ${salesVelocity.avgSalesCycleDays} days = ` +
+    `${formatSalesVelocity(salesVelocity.salesVelocity)}`;
+
+  console.log("Sales Velocity validation");
+  console.log("a. Reused inputs");
+  console.table([
+    {
+      opportunityCount: salesVelocity.opportunityCount,
+      winRateDecimal: salesVelocity.winRateDecimal,
+      winRatePercent: salesVelocity.winRatePercent,
+      avgDealValue: salesVelocity.avgDealValue,
+      avgSalesCycleDays: salesVelocity.avgSalesCycleDays,
+      renderedWinRate,
+      renderedCycle,
+      winRateMatchesTile: renderedWinRate === expectedWinRate,
+      cycleMatchesTile: renderedCycle === expectedCycle,
+    },
+  ]);
+
+  console.log("b. Sales Velocity formula");
+  console.log(formula);
+  console.table([
+    {
+      salesVelocity: salesVelocity.salesVelocity,
+      rendered: document.getElementById("kpi-sales-velocity")?.textContent.trim(),
+    },
+  ]);
 }
 
 function formatTrendChangePct(value) {
@@ -964,6 +1041,24 @@ function momentumTooltipHtml(latest, previous) {
   ].join("<br>");
 }
 
+function lvrInsightSentence(lvrPercent) {
+  if (lvrPercent == null || !Number.isFinite(lvrPercent)) {
+    return "Lead Velocity Rate is unavailable for the earliest month";
+  }
+  const magnitude = Math.abs(lvrPercent).toFixed(1);
+  return lvrPercent >= 0
+    ? `MQL volume grew ${magnitude}% month over month — a leading signal ahead of revenue`
+    : `MQL volume contracted ${magnitude}% month over month — worth watching before it shows up in later-stage numbers`;
+}
+
+function lvrTooltipHtml(latest, previous) {
+  return [
+    `Current month MQL count: ${formatFunnelCount(latest.mqlCount)}`,
+    `Prior month MQL count: ${formatFunnelCount(previous ? previous.mqlCount : 0)}`,
+    lvrInsightSentence(latest.lvrPercent),
+  ].join("<br>");
+}
+
 function createSvgEl(name, attrs) {
   const el = document.createElementNS(SVG_NS, name);
   Object.entries(attrs).forEach(([key, value]) => {
@@ -1014,6 +1109,60 @@ function logOverviewForecastValidation(leads, forecastData) {
   return { pacing, globalPace, itf, latest };
 }
 
+function logLeadVelocityRateValidation(leads) {
+  const rows = ForecastEngine.computeLeadVelocityRate(leads);
+  const lastSix = rows.slice(-6);
+  const earliest = rows[0];
+  const invalid = lastSix.filter(
+    (row) =>
+      row.mqlCount == null ||
+      !Number.isFinite(row.mqlCount) ||
+      (row.lvrPercent != null && !Number.isFinite(row.lvrPercent))
+  );
+  const latest = rows[rows.length - 1];
+  const renderedRow = document.querySelector('.forecast-stat-row[data-tooltip="lvr"]');
+  const renderedValue = renderedRow?.querySelector(".forecast-stat-value")?.textContent.trim() || "";
+  const expectedValue = latest
+    ? `${formatFunnelCount(latest.mqlCount)} MQLs · ${formatStatPct(latest.lvrPercent)}`
+    : "n/a";
+  const tooltipSentence = latest ? lvrInsightSentence(latest.lvrPercent) : "";
+  const expectedSentence =
+    latest?.lvrPercent == null
+      ? "Lead Velocity Rate is unavailable for the earliest month"
+      : latest.lvrPercent >= 0
+        ? `MQL volume grew ${Math.abs(latest.lvrPercent).toFixed(1)}% month over month — a leading signal ahead of revenue`
+        : `MQL volume contracted ${Math.abs(latest.lvrPercent).toFixed(1)}% month over month — worth watching before it shows up in later-stage numbers`;
+
+  console.log("Lead Velocity Rate validation");
+  console.log("a. Last 6 months of computeLeadVelocityRate");
+  console.table(lastSix);
+  console.table([
+    {
+      earliestPeriod: earliest?.periodLabel,
+      earliestMqlCount: earliest?.mqlCount,
+      earliestLvrPercent: earliest?.lvrPercent,
+      earliestLvrIsNull: earliest ? earliest.lvrPercent == null : false,
+      lastSixInvalidCount: invalid.length,
+    },
+  ]);
+
+  console.log("b. Rendered latest-month row and tooltip sentence");
+  console.table([
+    {
+      latestPeriod: latest?.periodLabel,
+      latestMqlCount: latest?.mqlCount,
+      latestLvrPercent: latest?.lvrPercent,
+      renderedValue,
+      expectedValue,
+      rowMatches: renderedValue === expectedValue,
+      tooltipSentence,
+      expectedSentence,
+      sentenceMatches: tooltipSentence === expectedSentence,
+      sentencePolarity: latest?.lvrPercent == null ? "n/a" : latest.lvrPercent >= 0 ? "grew" : "contracted",
+    },
+  ]);
+}
+
 function renderForecastMomentumPanel(leads, forecastData) {
   const list = document.getElementById("forecast-stat-list");
   const card = document.getElementById("forecast-momentum-card");
@@ -1027,12 +1176,16 @@ function renderForecastMomentumPanel(leads, forecastData) {
   const mom = ForecastEngine.computeMoMTrend(leads);
   const latest = mom[mom.length - 1];
   const previous = mom[mom.length - 2];
+  const lvrRows = ForecastEngine.computeLeadVelocityRate(leads);
+  const latestLvr = lvrRows[lvrRows.length - 1];
+  const previousLvr = lvrRows[lvrRows.length - 2];
 
   const leadsPacing = formatStatPct(globalPace?.pacing.Leads);
   const revenuePacing = formatStatPct(globalPace?.pacing.Revenue);
   const revenueItf = formatStatPct(itf?.itf.Revenue);
   const volumeMom = formatStatPct(latest?.leadVolumeMoMPct);
   const conversionMom = formatStatPct(latest?.conversionRateMoMPct);
+  const latestLvrPct = formatStatPct(latestLvr?.lvrPercent);
 
   list.innerHTML = `
     <article class="forecast-stat-row" data-tooltip="pacing">
@@ -1051,12 +1204,18 @@ function renderForecastMomentumPanel(leads, forecastData) {
       <p class="forecast-stat-value">${latest ? latest.periodLabel : "n/a"}</p>
       <p class="forecast-stat-caption">Lead volume MoM ${volumeMom} · conversion MoM ${conversionMom}</p>
     </article>
+    <article class="forecast-stat-row" data-tooltip="lvr">
+      <p class="forecast-stat-label">Lead Velocity Rate — latest month</p>
+      <p class="forecast-stat-value">${latestLvr ? `${formatFunnelCount(latestLvr.mqlCount)} MQLs · ${latestLvrPct}` : "n/a"}</p>
+      <p class="forecast-stat-caption">${latestLvr ? latestLvr.periodLabel : "n/a"} MQL volume vs the prior month</p>
+    </article>
   `;
 
   const tooltipHtml = {
     pacing: globalPace ? pacingTooltipHtml(globalPace) : "Pacing data is unavailable",
     itf: itf ? itfTooltipHtml(itf) : "Index to Forecast data is unavailable",
     momentum: latest ? momentumTooltipHtml(latest, previous) : "Momentum data is unavailable",
+    lvr: latestLvr ? lvrTooltipHtml(latestLvr, previousLvr) : "Lead Velocity Rate data is unavailable",
   };
 
   list.querySelectorAll(".forecast-stat-row").forEach((row) => {
@@ -1348,6 +1507,7 @@ async function initDashboard() {
   dashboardForecast = forecastData;
   const funnelCounts = computeFunnelCounts(leads);
   const kpis = computeOverviewKpis(leads);
+  const salesVelocity = computeSalesVelocity(funnelCounts, kpis, leads);
   periodRates = bucketByPeriod(leads);
   renderTrendsSampleCaption(periodRates);
   const sqlOpportunityGrid = computeSegmentationGrid(leads, "sqlToOpportunity");
@@ -1362,8 +1522,11 @@ async function initDashboard() {
   logOverviewForecastValidation(leads, forecastData);
   logWoWTrendValidation(leads);
   renderKpiTiles(kpis);
+  renderSalesVelocityTile(salesVelocity);
+  logSalesVelocityValidation(salesVelocity);
   renderFunnelChart(funnelCounts);
   renderForecastMomentumPanel(leads, forecastData);
+  logLeadVelocityRateValidation(leads);
   window.addEventListener("resize", () => renderForecastMomentumPanel(leads, forecastData));
 
   renderTrendsTabIfNeeded();
