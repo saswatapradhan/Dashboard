@@ -971,6 +971,197 @@ function insightKicker(insight) {
   return insight.severity;
 }
 
+const LOST_REASON_COLORS = {
+  Budget: "#001c64",
+  Competitor: "#0070ba",
+  "No fit": "#009cde",
+  "No response": "#1f9d6a",
+  Timing: "#e85d04",
+  Unknown: "#7a8499",
+};
+const LOST_REASON_SHARE_MOVE_PP = 10;
+
+function lostReasonColor(reason, index) {
+  return LOST_REASON_COLORS[reason] || FUNNEL_COLORS[index % FUNNEL_COLORS.length];
+}
+
+function lostReasonTrendCaption(trend) {
+  const thinQuarters = trend.filter((row) => row.totalLost < LOW_SAMPLE_THRESHOLD);
+  if (!thinQuarters.length) return "";
+  const labels = thinQuarters
+    .map((row) => `${row.quarter} (n=${row.totalLost.toLocaleString("en-US")})`)
+    .join(", ");
+  return `Closed Lost volume is small in ${labels}; treat those quarters' reason mix with caution.`;
+}
+
+function getLostReasonTrendTooltip() {
+  return document.querySelector(".lost-reason-trend-card .funnel-tooltip");
+}
+
+function hideLostReasonTrendTooltip() {
+  const tooltip = getLostReasonTrendTooltip();
+  if (tooltip) tooltip.hidden = true;
+}
+
+function showLostReasonTrendTooltip(chart, tooltipModel, trend) {
+  const tooltip = getLostReasonTrendTooltip();
+  const wrap = chart.canvas.parentElement;
+  if (!tooltip || !wrap) return;
+
+  if (!tooltipModel.opacity) {
+    tooltip.hidden = true;
+    return;
+  }
+
+  const point = tooltipModel.dataPoints?.[0];
+  const quarterIndex = point?.dataIndex;
+  const reason = point?.dataset?.label;
+  const quarterRow = Number.isInteger(quarterIndex) ? trend[quarterIndex] : null;
+  const reasonRow = quarterRow?.reasons.find((item) => item.reason === reason);
+  if (!quarterRow || !reasonRow) {
+    tooltip.hidden = true;
+    return;
+  }
+
+  tooltip.innerHTML = [
+    `<strong>${reasonRow.reason}</strong>`,
+    `${quarterRow.quarter}`,
+    `Count: ${reasonRow.count.toLocaleString("en-US")}`,
+    `Share: ${reasonRow.pct.toFixed(1)}%`,
+  ].join("<br>");
+  tooltip.hidden = false;
+
+  const offsetX = tooltipModel.caretX + 12;
+  const offsetY = tooltipModel.caretY + 12;
+  const maxLeft = wrap.clientWidth - tooltip.offsetWidth - 8;
+  const maxTop = wrap.clientHeight - tooltip.offsetHeight - 8;
+  tooltip.style.left = `${Math.max(8, Math.min(offsetX, maxLeft))}px`;
+  tooltip.style.top = `${Math.max(8, Math.min(offsetY, maxTop))}px`;
+}
+
+function renderLostReasonTrendChart(leads) {
+  const canvas = document.getElementById("lostReasonTrendChart");
+  const caption = document.getElementById("lost-reason-trend-caption");
+  if (!canvas) return;
+
+  const trend = InsightEngine.computeLostReasonTrend(leads);
+  const reasons = trend[0]?.reasons.map((item) => item.reason) || [];
+  const captionText = lostReasonTrendCaption(trend);
+  if (caption) {
+    caption.textContent = captionText;
+    caption.hidden = captionText === "";
+  }
+
+  new Chart(canvas, {
+    type: "bar",
+    data: {
+      labels: trend.map((row) => row.quarter),
+      datasets: reasons.map((reason, index) => ({
+        label: reason,
+        data: trend.map((row) => row.reasons.find((item) => item.reason === reason)?.pct || 0),
+        backgroundColor: lostReasonColor(reason, index),
+        borderWidth: 0,
+        stack: "lost-reason-mix",
+      })),
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: "nearest", intersect: true },
+      plugins: {
+        legend: { display: true, position: "top" },
+        tooltip: {
+          enabled: false,
+          external: (context) => showLostReasonTrendTooltip(context.chart, context.tooltip, trend),
+        },
+      },
+      scales: {
+        x: {
+          stacked: true,
+          title: { display: true, text: "Quarter" },
+        },
+        y: {
+          stacked: true,
+          min: 0,
+          max: 100,
+          title: { display: true, text: "Share of Closed Lost %" },
+          ticks: {
+            callback: (value) => `${value}%`,
+          },
+        },
+      },
+    },
+  });
+
+  canvas.addEventListener("mouseleave", hideLostReasonTrendTooltip);
+}
+
+function logLostReasonTrendValidation(leads) {
+  const trend = InsightEngine.computeLostReasonTrend(leads);
+  const breakdownRows = [];
+  trend.forEach((row) => {
+    row.reasons.forEach((reason) => {
+      breakdownRows.push({
+        quarter: row.quarter,
+        totalLost: row.totalLost,
+        reason: reason.reason,
+        count: reason.count,
+        pct: reason.pct,
+      });
+    });
+  });
+
+  console.log("Lost Reason Mix by Quarter validation");
+  console.log("a. Full per-quarter breakdown");
+  console.table(
+    trend.map((row) => ({
+      quarter: row.quarter,
+      totalLost: row.totalLost,
+    }))
+  );
+  console.table(breakdownRows);
+
+  const adequate = trend.filter((row) => row.totalLost >= LOW_SAMPLE_THRESHOLD);
+  const earliest = adequate[0] || null;
+  const latest = adequate.length ? adequate[adequate.length - 1] : null;
+  const moves = [];
+  if (earliest && latest && earliest.quarter !== latest.quarter) {
+    earliest.reasons.forEach((reason) => {
+      const latestReason = latest.reasons.find((item) => item.reason === reason.reason);
+      const latestPct = latestReason ? latestReason.pct : 0;
+      const movePp = latestPct - reason.pct;
+      moves.push({
+        reason: reason.reason,
+        earliestQuarter: earliest.quarter,
+        earliestPct: reason.pct,
+        latestQuarter: latest.quarter,
+        latestPct,
+        movePp,
+        absMovePp: Math.abs(movePp),
+        meaningful: Math.abs(movePp) > LOST_REASON_SHARE_MOVE_PP,
+      });
+    });
+  }
+
+  const meaningfulMoves = moves.filter((row) => row.meaningful);
+  console.log("b. Earliest vs latest adequate-sample quarter share movement");
+  console.table([
+    {
+      earliestAdequateQuarter: earliest?.quarter || null,
+      earliestTotalLost: earliest?.totalLost ?? null,
+      latestAdequateQuarter: latest?.quarter || null,
+      latestTotalLost: latest?.totalLost ?? null,
+      thresholdPp: LOST_REASON_SHARE_MOVE_PP,
+      meaningfulMove: meaningfulMoves.length > 0,
+      trendRead: meaningfulMoves.length
+        ? "at least one reason moved more than 10 percentage points"
+        : "reason mix is still basically flat",
+      captionShown: lostReasonTrendCaption(trend) !== "",
+    },
+  ]);
+  if (moves.length) console.table(moves);
+}
+
 function renderInsights(insights) {
   const list = document.getElementById("insights-list");
   if (!list) return;
@@ -1580,6 +1771,7 @@ async function initDashboard() {
   let trendsChartRendered = false;
   let monthlyTrendRendered = false;
   let forecastDetailRendered = false;
+  let lostReasonTrendRendered = false;
   let dashboardLeads = null;
   let dashboardForecast = null;
 
@@ -1602,9 +1794,17 @@ async function initDashboard() {
     }
   }
 
+  function renderInsightsTabIfNeeded() {
+    if (!document.getElementById("insights")?.classList.contains("active")) return;
+    if (!lostReasonTrendRendered && dashboardLeads) {
+      renderLostReasonTrendChart(dashboardLeads);
+      lostReasonTrendRendered = true;
+    }
+  }
+
   setupTabSwitching((tabId) => {
-    if (tabId !== "trends") return;
-    renderTrendsTabIfNeeded();
+    if (tabId === "trends") renderTrendsTabIfNeeded();
+    if (tabId === "insights") renderInsightsTabIfNeeded();
   });
 
   const [leads, forecastData, spendData] = await Promise.all([loadData(), loadForecastData(), loadSpendData()]);
@@ -1623,6 +1823,7 @@ async function initDashboard() {
   renderChannelPerformance(leads, spendData);
   renderRepScorecard(leads);
   renderInsights(InsightEngine.generateInsights(leads));
+  logLostReasonTrendValidation(leads);
 
   logOverviewForecastValidation(leads, forecastData);
   logWoWTrendValidation(leads);
@@ -1636,6 +1837,7 @@ async function initDashboard() {
   window.addEventListener("resize", () => renderForecastMomentumPanel(leads, forecastData));
 
   renderTrendsTabIfNeeded();
+  renderInsightsTabIfNeeded();
 }
 
 document.addEventListener("DOMContentLoaded", () => {

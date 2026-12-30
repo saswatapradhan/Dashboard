@@ -187,6 +187,62 @@
     };
   }
 
+  const LOST_REASON_QUARTERS = [
+    "Q1 2025",
+    "Q2 2025",
+    "Q3 2025",
+    "Q4 2025",
+    "Q1 2026",
+    "Q2 2026",
+    "Q3 2026",
+    "Q4 2026",
+  ];
+
+  function parseInsightDate(value) {
+    if (value == null || value === "") return null;
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+
+  function quarterOfDate(date) {
+    return `Q${Math.floor(date.getUTCMonth() / 3) + 1} ${date.getUTCFullYear()}`;
+  }
+
+  function computeLostReasonTrend(leads) {
+    const buckets = {};
+    LOST_REASON_QUARTERS.forEach((quarter) => {
+      buckets[quarter] = { totalLost: 0, counts: {} };
+    });
+    const allReasons = new Set();
+
+    leads.forEach((lead) => {
+      if (lead.current_stage !== "Closed Lost") return;
+      const closed = parseInsightDate(lead.closed_date);
+      if (!closed) return;
+      const quarter = quarterOfDate(closed);
+      if (!buckets[quarter]) return;
+
+      const reason = lead.lost_reason || "Unknown";
+      allReasons.add(reason);
+      buckets[quarter].totalLost += 1;
+      buckets[quarter].counts[reason] = (buckets[quarter].counts[reason] || 0) + 1;
+    });
+
+    const reasonOrder = [...allReasons].sort((a, b) => a.localeCompare(b));
+    return LOST_REASON_QUARTERS.map((quarter) => {
+      const { totalLost, counts } = buckets[quarter];
+      const reasons = reasonOrder.map((reason) => {
+        const count = counts[reason] || 0;
+        return {
+          reason,
+          count,
+          pct: totalLost === 0 ? 0 : (count / totalLost) * 100,
+        };
+      });
+      return { quarter, totalLost, reasons };
+    });
+  }
+
   function generateInsights(leads) {
     const insights = detectRecencyAnomalies(leads);
     const topPerformer = findTopPerformer(leads);
@@ -204,6 +260,7 @@
     detectRecencyAnomalies,
     findTopPerformer,
     lostReasonBreakdown,
+    computeLostReasonTrend,
     generateInsights,
   };
 })(typeof window !== "undefined" ? window : globalThis);

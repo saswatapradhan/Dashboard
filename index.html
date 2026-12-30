@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PayPal Lead-to-Conversion Sales Analytics Dashboard</title>
-  <link rel="stylesheet" href="css/style.css?v=median-cycle">
+  <link rel="stylesheet" href="css/style.css?v=lost-reason-trend">
 </head>
 <body>
   <header class="site-header">
@@ -136,14 +136,22 @@
     <section id="insights" class="tab-section" aria-labelledby="insights-heading">
       <h2 id="insights-heading" class="section-title">Insights</h2>
       <div id="insights-list" class="insights-list"></div>
+      <div class="chart-card lost-reason-trend-card">
+        <h3>Lost Reason Mix by Quarter</h3>
+        <div class="chart-wrap">
+          <canvas id="lostReasonTrendChart" aria-label="Stacked bar chart of Closed Lost reason share by quarter"></canvas>
+          <div class="funnel-tooltip" hidden></div>
+        </div>
+        <p class="chart-caption" id="lost-reason-trend-caption" hidden></p>
+      </div>
     </section>
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <script src="js/insightEngine.js?v=median-cycle"></script>
-  <script src="js/forecastEngine.js?v=median-cycle"></script>
-  <script src="js/cacRoiEngine.js?v=median-cycle"></script>
-  <script src="js/repScorecardEngine.js?v=median-cycle"></script>
-  <script src="js/main.js?v=median-cycle"></script>
+  <script src="js/insightEngine.js?v=lost-reason-trend"></script>
+  <script src="js/forecastEngine.js?v=lost-reason-trend"></script>
+  <script src="js/cacRoiEngine.js?v=lost-reason-trend"></script>
+  <script src="js/repScorecardEngine.js?v=lost-reason-trend"></script>
+  <script src="js/main.js?v=lost-reason-trend"></script>
 </body>
 </html>

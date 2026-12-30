@@ -483,6 +483,10 @@ body {
   gap: 0.85rem;
 }
 
+.lost-reason-trend-card {
+  margin-top: 1.25rem;
+}
+
 .insight-card {
   background: var(--card);
   border: 1px solid var(--border);
