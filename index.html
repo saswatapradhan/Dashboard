@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PayPal Lead-to-Conversion Sales Analytics Dashboard</title>
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=forecast-itpy">
 </head>
 <body>
   <header class="site-header">
@@ -45,11 +45,18 @@
         </article>
       </div>
 
-      <div class="chart-card">
-        <h3>Funnel: leads that reached each stage</h3>
-        <div class="chart-wrap">
-          <canvas id="funnelChart" aria-label="Horizontal bar chart of reached-stage funnel counts"></canvas>
+      <div class="overview-split">
+        <div class="chart-card overview-funnel-card">
+          <h3>Funnel: leads that reached each stage</h3>
+          <div class="funnel-wrap">
+            <div id="funnelChart" class="funnel-chart" role="list" aria-label="Funnel of leads that reached each stage"></div>
+          </div>
         </div>
+        <aside class="chart-card forecast-card" id="forecast-momentum-card" aria-labelledby="forecast-momentum-heading">
+          <h3 id="forecast-momentum-heading">Forecast &amp; Momentum</h3>
+          <div class="forecast-stat-list" id="forecast-stat-list"></div>
+        </aside>
+        <div class="funnel-tooltip" hidden></div>
       </div>
     </section>
 
@@ -62,6 +69,31 @@
         </div>
         <p class="chart-caption">Each point shows the conversion rate for leads that reached SQL in that period. Period 1 covers roughly the last 36 days.</p>
         <p class="chart-caption" id="trends-sample-caption"></p>
+      </div>
+      <div class="chart-card monthly-trend-card">
+        <h3>Lead Volume &amp; Conversion Rate — Monthly Trend</h3>
+        <div class="chart-wrap">
+          <canvas id="monthlyTrendChart" aria-label="Dual-axis line chart of monthly lead volume and SQL to Opportunity conversion rate"></canvas>
+          <div class="funnel-tooltip" hidden></div>
+        </div>
+      </div>
+      <div class="chart-card forecast-detail-card">
+        <h3>Forecast Detail — Actual vs Target</h3>
+        <label class="forecast-detail-controls" for="forecast-detail-metric">
+          Metric
+          <select id="forecast-detail-metric">
+            <option value="Leads">Leads</option>
+            <option value="MQL">MQL</option>
+            <option value="SQL">SQL</option>
+            <option value="Opportunity">Opportunity</option>
+            <option value="Proposal">Proposal</option>
+            <option value="ClosedWon">Closed Won</option>
+            <option value="Revenue" selected>Revenue</option>
+          </select>
+        </label>
+        <div class="forecast-detail-table-wrap">
+          <table id="forecast-detail-table" class="forecast-detail-table" aria-label="Actual versus forecast and prior year by quarter and region"></table>
+        </div>
       </div>
     </section>
 
@@ -82,7 +114,8 @@
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <script src="js/insightEngine.js"></script>
-  <script src="js/main.js"></script>
+  <script src="js/insightEngine.js?v=forecast-itpy"></script>
+  <script src="js/forecastEngine.js?v=forecast-itpy"></script>
+  <script src="js/main.js?v=forecast-itpy"></script>
 </body>
 </html>

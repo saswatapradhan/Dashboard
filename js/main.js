@@ -15,12 +15,20 @@ const SEGMENT_SOURCES = ["Paid Search", "Referral", "Webinar", "Outbound", "Part
 const SEGMENT_REGIONS = ["NA", "EMEA", "APAC", "LATAM"];
 const LOW_SAMPLE_THRESHOLD = 10;
 
-async function loadData() {
-  const response = await fetch("data/leads.json");
+async function loadJson(path, label) {
+  const response = await fetch(path);
   if (!response.ok) {
-    throw new Error(`Failed to load leads data (${response.status})`);
+    throw new Error(`Failed to load ${label} (${response.status})`);
   }
   return response.json();
+}
+
+async function loadData() {
+  return loadJson("data/leads.json", "leads data");
+}
+
+async function loadForecastData() {
+  return loadJson("data/forecast.json", "forecast data");
 }
 
 function computeFunnelCounts(leads) {
@@ -232,6 +240,181 @@ function renderKpiTiles(kpis) {
   document.getElementById("kpi-pipeline").textContent = formatCurrency(kpis.openPipelineValue);
 }
 
+function formatTrendChangePct(value) {
+  if (value == null || !Number.isFinite(value)) return "n/a";
+  const sign = value > 0 ? "+" : "";
+  return `${sign}${value.toFixed(1)}%`;
+}
+
+function monthlyTrendTooltipHtml(row) {
+  const conversion = row.conversionRate == null || !Number.isFinite(row.conversionRate)
+    ? "n/a"
+    : `${row.conversionRate.toFixed(1)}%`;
+  return [
+    `<strong>${row.periodLabel}</strong>`,
+    `Lead volume: ${Number(row.leadVolume).toLocaleString("en-US")} (MoM ${formatTrendChangePct(row.leadVolumeMoMPct)})`,
+    `Conversion rate: ${conversion} (MoM ${formatTrendChangePct(row.conversionRateMoMPct)})`,
+  ].join("<br>");
+}
+
+function getMonthlyTrendTooltip() {
+  return document.querySelector(".monthly-trend-card .funnel-tooltip");
+}
+
+function hideMonthlyTrendTooltip() {
+  const tooltip = getMonthlyTrendTooltip();
+  if (tooltip) tooltip.hidden = true;
+}
+
+function showMonthlyTrendTooltip(chart, tooltipModel, trendRows) {
+  const tooltip = getMonthlyTrendTooltip();
+  const wrap = chart.canvas.parentElement;
+  if (!tooltip || !wrap) return;
+
+  if (!tooltipModel.opacity) {
+    tooltip.hidden = true;
+    return;
+  }
+
+  const index = tooltipModel.dataPoints?.[0]?.dataIndex;
+  const row = Number.isInteger(index) ? trendRows[index] : null;
+  if (!row) {
+    tooltip.hidden = true;
+    return;
+  }
+
+  tooltip.innerHTML = monthlyTrendTooltipHtml(row);
+  tooltip.hidden = false;
+
+  const offsetX = tooltipModel.caretX + 12;
+  const offsetY = tooltipModel.caretY + 12;
+  const maxLeft = wrap.clientWidth - tooltip.offsetWidth - 8;
+  const maxTop = wrap.clientHeight - tooltip.offsetHeight - 8;
+  tooltip.style.left = `${Math.max(8, Math.min(offsetX, maxLeft))}px`;
+  tooltip.style.top = `${Math.max(8, Math.min(offsetY, maxTop))}px`;
+}
+
+function renderMonthlyTrendChart(leads) {
+  const canvas = document.getElementById("monthlyTrendChart");
+  if (!canvas) return;
+
+  const trend = ForecastEngine.computeMoMTrend(leads);
+
+  new Chart(canvas, {
+    type: "line",
+    data: {
+      labels: trend.map((row) => row.periodLabel),
+      datasets: [
+        {
+          label: "Lead Volume",
+          data: trend.map((row) => row.leadVolume),
+          yAxisID: "y",
+          borderColor: "#0070ba",
+          backgroundColor: "rgba(0, 112, 186, 0.12)",
+          pointBackgroundColor: "#0070ba",
+          pointRadius: 3,
+          borderWidth: 2.5,
+          tension: 0.2,
+          spanGaps: false,
+        },
+        {
+          label: "Conversion Rate",
+          data: trend.map((row) => row.conversionRate),
+          yAxisID: "y1",
+          borderColor: "#e85d04",
+          backgroundColor: "rgba(232, 93, 4, 0.12)",
+          pointBackgroundColor: "#e85d04",
+          pointRadius: 3,
+          borderWidth: 2.5,
+          tension: 0.2,
+          spanGaps: true,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: {
+        legend: { display: true, position: "top" },
+        tooltip: {
+          enabled: false,
+          external: (context) => showMonthlyTrendTooltip(context.chart, context.tooltip, trend),
+        },
+      },
+      scales: {
+        x: {
+          title: { display: true, text: "Month" },
+          ticks: { maxRotation: 45, minRotation: 0, autoSkip: true },
+        },
+        y: {
+          type: "linear",
+          position: "left",
+          beginAtZero: true,
+          title: { display: true, text: "Lead Volume" },
+          ticks: {
+            callback: (value) => Number(value).toLocaleString("en-US"),
+          },
+        },
+        y1: {
+          type: "linear",
+          position: "right",
+          min: 0,
+          max: 100,
+          grid: { drawOnChartArea: false },
+          title: { display: true, text: "Conversion Rate %" },
+          ticks: {
+            callback: (value) => `${value}%`,
+          },
+        },
+      },
+    },
+  });
+
+  canvas.addEventListener("mouseleave", hideMonthlyTrendTooltip);
+}
+
+function isInvalidTrendNumber(value) {
+  return typeof value === "number" && (Number.isNaN(value) || !Number.isFinite(value));
+}
+
+function logWoWTrendValidation(leads) {
+  const wow = ForecastEngine.computeWoWTrend(leads);
+  const last8 = wow.slice(-8);
+  const rows = last8.map((row) => ({
+    periodLabel: row.periodLabel,
+    leadVolume: row.leadVolume,
+    leadVolumeWoWPct: row.leadVolumeWoWPct,
+    conversionRate: row.conversionRate,
+    conversionRateWoWPct: row.conversionRateWoWPct,
+  }));
+
+  console.log("WoW trend validation (last 8 weeks)");
+  console.table(rows);
+
+  const flags = [];
+  rows.forEach((row) => {
+    ["periodLabel", "leadVolume", "leadVolumeWoWPct", "conversionRate", "conversionRateWoWPct"].forEach((key) => {
+      if (row[key] === undefined) {
+        flags.push(`${row.periodLabel}: ${key} is undefined`);
+      } else if (isInvalidTrendNumber(row[key])) {
+        flags.push(`${row.periodLabel}: ${key} is ${Number.isNaN(row[key]) ? "NaN" : "infinite"}`);
+      }
+    });
+    if (typeof row.conversionRate === "number" && (row.conversionRate < 0 || row.conversionRate > 100)) {
+      flags.push(`${row.periodLabel}: conversionRate ${row.conversionRate} is outside 0-100%`);
+    }
+  });
+
+  if (flags.length) {
+    console.warn("WoW validation flags:", flags);
+  } else {
+    console.log("WoW validation: no NaN, undefined, infinite, or out-of-range conversion rates in the last 8 weeks.");
+  }
+
+  return { rows, flags };
+}
+
 function renderTrendsChart(periodRates) {
   const canvas = document.getElementById("trendsChart");
 
@@ -345,63 +528,522 @@ function renderInsights(insights) {
     .join("");
 }
 
-function renderFunnelChart(funnelCounts) {
-  const canvas = document.getElementById("funnelChart");
-  const labels = funnelCounts.map((item) => item.stage);
-  const values = funnelCounts.map((item) => item.count);
+const FUNNEL_COLORS = ["#001c64", "#003087", "#0070ba", "#009cde", "#4db8e8", "#1f9d6a"];
+const SVG_NS = "http://www.w3.org/2000/svg";
 
-  new Chart(canvas, {
-    type: "bar",
-    data: {
-      labels,
-      datasets: [
-        {
-          label: "Leads reached",
-          data: values,
-          backgroundColor: ["#001c64", "#003087", "#0070ba", "#009cde", "#4db8e8", "#1f9d6a"],
-          borderRadius: 6,
-        },
-      ],
-    },
-    options: {
-      indexAxis: "y",
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          callbacks: {
-            label: (context) => `${context.parsed.x.toLocaleString("en-US")} leads`,
-          },
-        },
-      },
-      scales: {
-        x: {
-          beginAtZero: true,
-          ticks: {
-            callback: (value) => Number(value).toLocaleString("en-US"),
-          },
-          title: { display: true, text: "Leads" },
-        },
-        y: {
-          ticks: { font: { weight: "600" } },
-        },
-      },
-    },
+function formatFunnelCount(value) {
+  return Number(value).toLocaleString("en-US");
+}
+
+function formatFunnelPct(value) {
+  return `${value.toFixed(1)}%`;
+}
+
+function funnelStageLabel(stage, count, pctOfLead) {
+  return `${stage} — ${formatFunnelCount(count)} (${formatFunnelPct(pctOfLead)} of Leads)`;
+}
+
+function funnelTooltipHtml(stage, index, funnelCounts, leadCount) {
+  const count = funnelCounts[index].count;
+  const pctOfLead = leadCount === 0 ? 0 : (count / leadCount) * 100;
+  const lines = [
+    `<strong>${stage}</strong>`,
+    `Count: ${formatFunnelCount(count)}`,
+    `Percent of Lead: ${formatFunnelPct(pctOfLead)}`,
+  ];
+
+  if (index === 0) {
+    lines.push("Entry stage");
+  } else {
+    const previous = funnelCounts[index - 1];
+    const stepRate = previous.count === 0 ? null : (count / previous.count) * 100;
+    lines.push(
+      stepRate == null
+        ? `${previous.stage} → ${stage}: —`
+        : `${previous.stage} → ${stage}: ${formatFunnelPct(stepRate)}`
+    );
+  }
+
+  return lines.join("<br>");
+}
+
+function getOverviewTooltip() {
+  return document.querySelector(".overview-split .funnel-tooltip");
+}
+
+function hideOverviewTooltip() {
+  const tooltip = getOverviewTooltip();
+  if (tooltip) tooltip.hidden = true;
+}
+
+function showOverviewTooltip(event, html) {
+  const root = document.querySelector(".overview-split");
+  const tooltip = getOverviewTooltip();
+  if (!tooltip || !root) return;
+
+  tooltip.innerHTML = html;
+  tooltip.hidden = false;
+  const rootBox = root.getBoundingClientRect();
+  const offsetX = event.clientX - rootBox.left + 12;
+  const offsetY = event.clientY - rootBox.top + 12;
+  const maxLeft = root.clientWidth - tooltip.offsetWidth - 8;
+  const maxTop = root.clientHeight - tooltip.offsetHeight - 8;
+  tooltip.style.left = `${Math.max(8, Math.min(offsetX, maxLeft))}px`;
+  tooltip.style.top = `${Math.max(8, Math.min(offsetY, maxTop))}px`;
+}
+
+function bindOverviewTooltip(element, html) {
+  element.addEventListener("mousemove", (event) => showOverviewTooltip(event, html));
+  element.addEventListener("mouseleave", hideOverviewTooltip);
+}
+
+function pointsFromTarget(value) {
+  return Math.abs(100 - value).toFixed(1);
+}
+
+function pacingInsightSentence(metric, pacingPct) {
+  if (pacingPct == null || !Number.isFinite(pacingPct)) {
+    return `${metric} pacing is unavailable`;
+  }
+  const points = pointsFromTarget(pacingPct);
+  return pacingPct >= 100
+    ? `${metric} pacing ${points} points ahead of target`
+    : `${metric} pacing ${points} points behind target`;
+}
+
+function itfInsightSentence(itfPct) {
+  if (itfPct == null || !Number.isFinite(itfPct)) {
+    return "Q4 forecast comparison is unavailable";
+  }
+  const points = pointsFromTarget(itfPct);
+  return itfPct >= 100
+    ? `Beat the Q4 forecast by ${points} points`
+    : `Missed the Q4 forecast by ${points} points`;
+}
+
+function momentumInsightSentence(volumeMomPct, conversionMomPct) {
+  const volumeUp = volumeMomPct > 0;
+  const conversionUp = conversionMomPct > 0;
+  if (volumeUp && conversionUp) {
+    return "Volume and conversion both improved month over month";
+  }
+  if (!volumeUp && !conversionUp) {
+    return "Volume and conversion both declined month over month — a compounding headwind";
+  }
+  if (volumeUp && !conversionUp) {
+    return "Lead volume grew but conversion weakened — more leads, lower quality or capacity strain";
+  }
+  return "Lead volume contracted but conversion improved — fewer but better-converting leads";
+}
+
+function pacingTooltipHtml(globalPace) {
+  return [
+    `Leads: ${formatFunnelCount(globalPace.actualToDate.Leads)} actual vs ${formatFunnelCount(Math.round(globalPace.proratedForecast.Leads))} prorated`,
+    `Revenue: ${formatCurrency(globalPace.actualToDate.Revenue)} actual vs ${formatCurrency(globalPace.proratedForecast.Revenue)} prorated`,
+    `${pacingInsightSentence("Leads", globalPace.pacing.Leads)}. ${pacingInsightSentence("Revenue", globalPace.pacing.Revenue)}.`,
+  ].join("<br>");
+}
+
+function itfTooltipHtml(itf) {
+  return [
+    `Actual revenue: ${formatCurrency(itf.actual.Revenue)}`,
+    `Forecast revenue: ${formatCurrency(itf.forecast.Revenue)}`,
+    `${itfInsightSentence(itf.itf.Revenue)}.`,
+  ].join("<br>");
+}
+
+function momentumTooltipHtml(latest, previous) {
+  const latestConversion = latest.conversionRate == null ? "n/a" : `${latest.conversionRate.toFixed(1)}%`;
+  const previousConversion = previous?.conversionRate == null ? "n/a" : `${previous.conversionRate.toFixed(1)}%`;
+  return [
+    `Lead volume: ${formatFunnelCount(latest.leadVolume)} this month vs ${formatFunnelCount(previous ? previous.leadVolume : 0)} last month`,
+    `Conversion: ${latestConversion} this month vs ${previousConversion} last month`,
+    momentumInsightSentence(latest.leadVolumeMoMPct, latest.conversionRateMoMPct),
+  ].join("<br>");
+}
+
+function createSvgEl(name, attrs) {
+  const el = document.createElementNS(SVG_NS, name);
+  Object.entries(attrs).forEach(([key, value]) => {
+    el.setAttribute(key, value);
   });
+  return el;
+}
+
+function formatStatPct(value) {
+  return value == null || !Number.isFinite(value) ? "n/a" : `${value.toFixed(1)}%`;
+}
+
+function findForecastRow(rows, quarter, region) {
+  return rows.find((row) => row.Quarter === quarter && row.Region === region);
+}
+
+function logOverviewForecastValidation(leads, forecastData) {
+  const asOf = new Date("2026-12-28");
+  const pacing = ForecastEngine.computePacing(leads, forecastData, asOf);
+  const globalPace = pacing.rows.find((row) => row.Region === "Global");
+  const itf = findForecastRow(ForecastEngine.computeITF(leads, forecastData), "Q4 2026", "Global");
+  const mom = ForecastEngine.computeMoMTrend(leads);
+  const latest = mom[mom.length - 1];
+
+  console.log("Overview forecast validation");
+  console.log("a. Pacing, Global, as of 2026-12-28");
+  console.table(
+    ["Leads", "Revenue"].map((metric) => ({
+      metric,
+      actualToDate: globalPace.actualToDate[metric],
+      proratedForecastToDate: globalPace.proratedForecast[metric],
+      pacingPct: globalPace.pacing[metric],
+    }))
+  );
+
+  console.log("b. ITF, Global, Q4 2026, Revenue");
+  console.table([
+    {
+      actual: itf.actual.Revenue,
+      forecast: itf.forecast.Revenue,
+      itfPct: itf.itf.Revenue,
+    },
+  ]);
+
+  console.log("c. Latest MoM trend entry");
+  console.table([latest]);
+
+  return { pacing, globalPace, itf, latest };
+}
+
+function renderForecastMomentumPanel(leads, forecastData) {
+  const list = document.getElementById("forecast-stat-list");
+  const card = document.getElementById("forecast-momentum-card");
+  const funnelCard = document.querySelector(".overview-funnel-card");
+  if (!list || !card) return;
+
+  const asOf = new Date("2026-12-28");
+  const pacing = ForecastEngine.computePacing(leads, forecastData, asOf);
+  const globalPace = pacing.rows.find((row) => row.Region === "Global");
+  const itf = findForecastRow(ForecastEngine.computeITF(leads, forecastData), "Q4 2026", "Global");
+  const mom = ForecastEngine.computeMoMTrend(leads);
+  const latest = mom[mom.length - 1];
+  const previous = mom[mom.length - 2];
+
+  const leadsPacing = formatStatPct(globalPace?.pacing.Leads);
+  const revenuePacing = formatStatPct(globalPace?.pacing.Revenue);
+  const revenueItf = formatStatPct(itf?.itf.Revenue);
+  const volumeMom = formatStatPct(latest?.leadVolumeMoMPct);
+  const conversionMom = formatStatPct(latest?.conversionRateMoMPct);
+
+  list.innerHTML = `
+    <article class="forecast-stat-row" data-tooltip="pacing">
+      <p class="forecast-stat-label">Pacing — Global, as of today (2026-12-28)</p>
+      <p class="forecast-stat-value">Leads ${leadsPacing} · Revenue ${revenuePacing}</p>
+      <p class="forecast-stat-caption">Leads: ${leadsPacing} of prorated target</p>
+      <p class="forecast-stat-caption">Revenue: ${revenuePacing} of prorated target</p>
+    </article>
+    <article class="forecast-stat-row" data-tooltip="itf">
+      <p class="forecast-stat-label">Index to Forecast — Global, Q4 2026 Revenue</p>
+      <p class="forecast-stat-value">${revenueItf}</p>
+      <p class="forecast-stat-caption">Closed-won revenue vs the Q4 2026 Global forecast</p>
+    </article>
+    <article class="forecast-stat-row" data-tooltip="momentum">
+      <p class="forecast-stat-label">Momentum — latest month</p>
+      <p class="forecast-stat-value">${latest ? latest.periodLabel : "n/a"}</p>
+      <p class="forecast-stat-caption">Lead volume MoM ${volumeMom} · conversion MoM ${conversionMom}</p>
+    </article>
+  `;
+
+  const tooltipHtml = {
+    pacing: globalPace ? pacingTooltipHtml(globalPace) : "Pacing data is unavailable",
+    itf: itf ? itfTooltipHtml(itf) : "Index to Forecast data is unavailable",
+    momentum: latest ? momentumTooltipHtml(latest, previous) : "Momentum data is unavailable",
+  };
+
+  list.querySelectorAll(".forecast-stat-row").forEach((row) => {
+    bindOverviewTooltip(row, tooltipHtml[row.dataset.tooltip]);
+  });
+
+  if (funnelCard) {
+    card.style.maxHeight = `${funnelCard.offsetHeight}px`;
+  }
+}
+
+function sortForecastDetailRows(rows) {
+  const quarterOrder = ForecastEngine.QUARTERS;
+  return [...rows].sort((a, b) => {
+    const quarterDelta = quarterOrder.indexOf(a.Quarter) - quarterOrder.indexOf(b.Quarter);
+    if (quarterDelta !== 0) return quarterDelta;
+    if (a.Region === "Global") return -1;
+    if (b.Region === "Global") return 1;
+    return a.Region.localeCompare(b.Region);
+  });
+}
+
+function itfBandClass(itfPct) {
+  if (itfPct == null || !Number.isFinite(itfPct)) return "";
+  if (itfPct >= 100) return "itf-green";
+  if (itfPct >= 90) return "itf-amber";
+  return "itf-red";
+}
+
+function formatForecastDetailValue(metric, value) {
+  if (!Number.isFinite(value)) return "—";
+  return metric === "Revenue" ? formatCurrency(value) : formatFunnelCount(value);
+}
+
+function formatForecastDetailItf(itfPct) {
+  return itfPct == null || !Number.isFinite(itfPct) ? "—" : `${itfPct.toFixed(1)}%`;
+}
+
+function findItpyRow(itpyRows, quarter, region) {
+  return itpyRows.find((row) => row.Quarter === quarter && row.Region === region);
+}
+
+function renderForecastDetailTable(itfRows, itpyRows, metric) {
+  const table = document.getElementById("forecast-detail-table");
+  if (!table) return;
+
+  const bodyRows = itfRows
+    .map((row) => {
+      const actual = row.actual[metric];
+      const forecast = row.forecast[metric];
+      const itfPct = row.itf[metric];
+      const itfBand = itfBandClass(itfPct);
+      const itpyRow = findItpyRow(itpyRows, row.Quarter, row.Region);
+      const priorActual = itpyRow ? itpyRow.priorActual[metric] : null;
+      const itpyPct = itpyRow ? itpyRow.itpy[metric] : null;
+      const itpyBand = itpyRow ? itfBandClass(itpyPct) : "";
+      const priorText = itpyRow ? formatForecastDetailValue(metric, priorActual) : "—";
+      const itpyText = itpyRow ? formatForecastDetailItf(itpyPct) : "—";
+      return `<tr>
+        <td>${row.Quarter}</td>
+        <td>${row.Region}</td>
+        <td>${formatForecastDetailValue(metric, actual)}</td>
+        <td>${formatForecastDetailValue(metric, forecast)}</td>
+        <td class="${itfBand}">${formatForecastDetailItf(itfPct)}</td>
+        <td>${priorText}</td>
+        <td class="${itpyBand}">${itpyText}</td>
+      </tr>`;
+    })
+    .join("");
+
+  table.innerHTML = `<thead><tr>
+      <th scope="col">Quarter</th>
+      <th scope="col">Region</th>
+      <th scope="col">Actual</th>
+      <th scope="col">Forecast</th>
+      <th scope="col">ITF %</th>
+      <th scope="col">Prior Year Actual</th>
+      <th scope="col">ITPY %</th>
+    </tr></thead><tbody>${bodyRows}</tbody>`;
+}
+
+function logForecastDetailValidation(itfRows, itpyRows) {
+  const table = document.getElementById("forecast-detail-table");
+  const renderedRows = table ? [...table.querySelectorAll("tbody tr")] : [];
+  const metric = document.getElementById("forecast-detail-metric")?.value || "Revenue";
+
+  console.log("Forecast Detail validation");
+
+  const apacRow = renderedRows.find(
+    (row) => row.cells[0].textContent.trim() === "Q4 2026" && row.cells[1].textContent.trim() === "APAC"
+  );
+  const apacItpy = findItpyRow(itpyRows, "Q4 2026", "APAC");
+  console.log("a. APAC Q4 2026 Revenue ITPY");
+  console.table([
+    {
+      quarter: "Q4 2026",
+      region: "APAC",
+      metric,
+      priorYearActual: apacItpy ? apacItpy.priorActual[metric] : null,
+      itpyPct: apacItpy ? apacItpy.itpy[metric] : null,
+      renderedPriorYearActual: apacRow ? apacRow.cells[5].textContent.trim() : null,
+      renderedItpyPct: apacRow ? apacRow.cells[6].textContent.trim() : null,
+    },
+  ]);
+
+  const year2025Rows = renderedRows.filter((row) => /\b2025$/.test(row.cells[0].textContent.trim()));
+  const year2025Regions = [...new Set(year2025Rows.map((row) => row.cells[1].textContent.trim()))];
+  const year2025Broken = year2025Rows.filter((row) => {
+    const prior = row.cells[5].textContent.trim();
+    const itpy = row.cells[6].textContent.trim();
+    const itpyClass = row.cells[6].className;
+    return prior !== "—" || itpy !== "—" || /itf-(green|amber|red)/.test(itpyClass);
+  });
+  console.log(
+    `b. Q1–Q4 2025 ITPY dashes: ${year2025Rows.length} rows across ${year2025Regions.length} regions (${year2025Regions.join(", ")}); mismatches: ${year2025Broken.length}`
+  );
+  if (year2025Broken.length) {
+    console.table(
+      year2025Broken.map((row) => ({
+        quarter: row.cells[0].textContent.trim(),
+        region: row.cells[1].textContent.trim(),
+        priorYearActual: row.cells[5].textContent.trim(),
+        itpyPct: row.cells[6].textContent.trim(),
+        itpyClass: row.cells[6].className,
+      }))
+    );
+  }
+
+  const invalidItpy = renderedRows
+    .map((row) => ({
+      quarter: row.cells[0].textContent.trim(),
+      region: row.cells[1].textContent.trim(),
+      itpyPct: row.cells[6].textContent.trim(),
+    }))
+    .filter((row) => !row.itpyPct || /nan|undefined|null/i.test(row.itpyPct));
+  console.log(`c. ITPY % cells with NaN/undefined/null: ${invalidItpy.length}`);
+  if (invalidItpy.length) console.table(invalidItpy);
+}
+
+function setupForecastDetail(leads, forecastData) {
+  const select = document.getElementById("forecast-detail-metric");
+  if (!select) return;
+
+  const itfRows = sortForecastDetailRows(ForecastEngine.computeITF(leads, forecastData));
+  const itpyRows = ForecastEngine.computeITPY(leads);
+  const render = () => renderForecastDetailTable(itfRows, itpyRows, select.value);
+  select.addEventListener("change", render);
+  render();
+  logForecastDetailValidation(itfRows, itpyRows);
+}
+
+function renderFunnelChart(funnelCounts) {
+  const container = document.getElementById("funnelChart");
+  if (!container) {
+    console.error("Funnel container #funnelChart was not found when renderFunnelChart ran.");
+    return;
+  }
+
+  const leadCount = funnelCounts[0] ? funnelCounts[0].count : 0;
+
+  function draw() {
+    hideOverviewTooltip();
+    const width = Math.max(container.clientWidth, 280);
+    const height = Math.max(container.clientHeight, 360);
+    const stageHeight = height / funnelCounts.length;
+    const centerX = width / 2;
+
+    const svg = createSvgEl("svg", {
+      viewBox: `0 0 ${width} ${height}`,
+      width: String(width),
+      height: String(height),
+      "aria-hidden": "true",
+    });
+
+    funnelCounts.forEach((item, index) => {
+      const nextCount = index === funnelCounts.length - 1 ? item.count : funnelCounts[index + 1].count;
+      const topWidth = leadCount === 0 ? 0 : (item.count / leadCount) * width;
+      const bottomWidth = leadCount === 0 ? 0 : (nextCount / leadCount) * width;
+      const topY = index * stageHeight;
+      const bottomY = (index + 1) * stageHeight;
+      const topLeft = centerX - topWidth / 2;
+      const topRight = centerX + topWidth / 2;
+      const bottomLeft = centerX - bottomWidth / 2;
+      const bottomRight = centerX + bottomWidth / 2;
+      const pctOfLead = leadCount === 0 ? 0 : (item.count / leadCount) * 100;
+
+      const group = createSvgEl("g", {
+        class: "funnel-stage",
+        tabindex: "0",
+        role: "listitem",
+      });
+
+      const polygon = createSvgEl("polygon", {
+        points: `${topLeft},${topY} ${topRight},${topY} ${bottomRight},${bottomY} ${bottomLeft},${bottomY}`,
+        fill: FUNNEL_COLORS[index],
+      });
+
+      const labelText = funnelStageLabel(item.stage, item.count, pctOfLead);
+      const label = createSvgEl("text", {
+        class: "funnel-label",
+        x: String(centerX),
+        y: String(topY + stageHeight / 2),
+      });
+      label.textContent = labelText;
+
+      const html = funnelTooltipHtml(item.stage, index, funnelCounts, leadCount);
+      bindOverviewTooltip(polygon, html);
+      group.addEventListener("focus", () => {
+        const box = polygon.getBoundingClientRect();
+        showOverviewTooltip({ clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }, html);
+      });
+      group.addEventListener("blur", hideOverviewTooltip);
+
+      group.appendChild(polygon);
+      group.appendChild(label);
+      svg.appendChild(group);
+    });
+
+    container.replaceChildren(svg);
+
+    [...svg.querySelectorAll(".funnel-stage")].forEach((group, index) => {
+      const label = group.querySelector(".funnel-label");
+      const item = funnelCounts[index];
+      const nextCount = index === funnelCounts.length - 1 ? item.count : funnelCounts[index + 1].count;
+      const topWidth = leadCount === 0 ? 0 : (item.count / leadCount) * width;
+      const bottomWidth = leadCount === 0 ? 0 : (nextCount / leadCount) * width;
+      const labelWidth = label.getComputedTextLength();
+      if (labelWidth + 16 <= Math.min(topWidth, bottomWidth)) return;
+
+      const pillWidth = labelWidth + 16;
+      const pillHeight = 22;
+      const topY = index * stageHeight;
+      const pill = createSvgEl("rect", {
+        class: "funnel-label-pill",
+        x: String(centerX - pillWidth / 2),
+        y: String(topY + stageHeight / 2 - pillHeight / 2),
+        width: String(pillWidth),
+        height: String(pillHeight),
+        rx: "6",
+      });
+      label.classList.add("funnel-label-overflow");
+      group.insertBefore(pill, label);
+    });
+  }
+
+  draw();
+
+  if (container._funnelObserver) {
+    container._funnelObserver.disconnect();
+  }
+  container._funnelObserver = new ResizeObserver(() => draw());
+  container._funnelObserver.observe(container);
 }
 
 async function initDashboard() {
   let periodRates = null;
   let trendsChartRendered = false;
+  let monthlyTrendRendered = false;
+  let forecastDetailRendered = false;
+  let dashboardLeads = null;
+  let dashboardForecast = null;
+
+  function renderTrendsTabIfNeeded() {
+    if (!document.getElementById("trends")?.classList.contains("active")) return;
+
+    if (!trendsChartRendered && periodRates) {
+      renderTrendsChart(periodRates);
+      trendsChartRendered = true;
+    }
+
+    if (!monthlyTrendRendered && dashboardLeads) {
+      renderMonthlyTrendChart(dashboardLeads);
+      monthlyTrendRendered = true;
+    }
+
+    if (!forecastDetailRendered && dashboardLeads && dashboardForecast) {
+      setupForecastDetail(dashboardLeads, dashboardForecast);
+      forecastDetailRendered = true;
+    }
+  }
 
   setupTabSwitching((tabId) => {
-    if (tabId !== "trends" || trendsChartRendered || !periodRates) return;
-    renderTrendsChart(periodRates);
-    trendsChartRendered = true;
+    if (tabId !== "trends") return;
+    renderTrendsTabIfNeeded();
   });
 
-  const leads = await loadData();
+  const [leads, forecastData] = await Promise.all([loadData(), loadForecastData()]);
+  dashboardLeads = leads;
+  dashboardForecast = forecastData;
   const funnelCounts = computeFunnelCounts(leads);
   const kpis = computeOverviewKpis(leads);
   periodRates = bucketByPeriod(leads);
@@ -409,13 +1051,14 @@ async function initDashboard() {
   renderSegmentationTable(computeSegmentationGrid(leads));
   renderInsights(InsightEngine.generateInsights(leads));
 
+  logOverviewForecastValidation(leads, forecastData);
+  logWoWTrendValidation(leads);
   renderKpiTiles(kpis);
   renderFunnelChart(funnelCounts);
+  renderForecastMomentumPanel(leads, forecastData);
+  window.addEventListener("resize", () => renderForecastMomentumPanel(leads, forecastData));
 
-  if (document.getElementById("trends")?.classList.contains("active") && !trendsChartRendered) {
-    renderTrendsChart(periodRates);
-    trendsChartRendered = true;
-  }
+  renderTrendsTabIfNeeded();
 }
 
 document.addEventListener("DOMContentLoaded", () => {
