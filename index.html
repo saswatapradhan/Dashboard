@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PayPal Lead-to-Conversion Sales Analytics Dashboard</title>
-  <link rel="stylesheet" href="css/style.css?v=channel-performance">
+  <link rel="stylesheet" href="css/style.css?v=rep-scorecard">
 </head>
 <body>
   <header class="site-header">
@@ -112,6 +112,12 @@
         </div>
         <p class="chart-caption" id="channel-performance-note"></p>
       </div>
+      <div class="chart-card rep-scorecard-card">
+        <h3>Rep Scorecard</h3>
+        <div class="table-wrap">
+          <table id="rep-scorecard-table" class="heatmap-table" aria-label="Rep scorecard of owned leads, conversion, win rate, and closed-won revenue"></table>
+        </div>
+      </div>
     </section>
 
     <section id="insights" class="tab-section" aria-labelledby="insights-heading">
@@ -121,9 +127,10 @@
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <script src="js/insightEngine.js?v=channel-performance"></script>
-  <script src="js/forecastEngine.js?v=channel-performance"></script>
-  <script src="js/cacRoiEngine.js?v=channel-performance"></script>
-  <script src="js/main.js?v=channel-performance"></script>
+  <script src="js/insightEngine.js?v=rep-scorecard"></script>
+  <script src="js/forecastEngine.js?v=rep-scorecard"></script>
+  <script src="js/cacRoiEngine.js?v=rep-scorecard"></script>
+  <script src="js/repScorecardEngine.js?v=rep-scorecard"></script>
+  <script src="js/main.js?v=rep-scorecard"></script>
 </body>
 </html>

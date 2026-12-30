@@ -227,6 +227,118 @@ function renderChannelPerformance(leads, spendData) {
   logChannelPerformanceValidation(summary, immatureRow, note.textContent);
 }
 
+function formatScorecardRate(value) {
+  return value == null || !Number.isFinite(value) ? "—" : `${value.toFixed(1)}%`;
+}
+
+function renderRepScorecard(leads) {
+  const table = document.getElementById("rep-scorecard-table");
+  if (!table || !window.RepScorecardEngine) return;
+
+  const rows = RepScorecardEngine.computeRepScorecard(leads);
+
+  table.innerHTML = `<thead><tr>
+      <th scope="col">Rep</th>
+      <th scope="col">Region</th>
+      <th scope="col">Leads Owned</th>
+      <th scope="col">SQL→Opportunity Rate</th>
+      <th scope="col">Win Rate</th>
+      <th scope="col">Closed Won Revenue</th>
+    </tr></thead><tbody>${rows
+      .map(
+        (row) => `<tr>
+        <th scope="row">${row.owner}</th>
+        <td>${row.region}</td>
+        <td>${Number(row.leadsOwned).toLocaleString("en-US")}</td>
+        <td>${formatScorecardRate(row.sqlToOpportunityRate)}</td>
+        <td>${formatScorecardRate(row.winRate)}</td>
+        <td>${formatCurrency(row.closedWonRevenue)}</td>
+      </tr>`
+      )
+      .join("")}</tbody>`;
+
+  logRepScorecardValidation(rows);
+}
+
+function logRepScorecardValidation(rows) {
+  const SKILL_CLIP_MIN = 0.75;
+  const SKILL_CLIP_MAX = 1.25;
+  // Win rate compounds SQL→Opportunity and later close steps, plus sampling noise.
+  const WILD_OUTLIER_MIN = 0.6;
+  const WILD_OUTLIER_MAX = 1.7;
+
+  console.log("Rep Scorecard validation");
+  console.log("a. All reps, sorted by win rate");
+  console.table(
+    rows.map((row) => ({
+      rep: row.owner,
+      region: row.region,
+      leadsOwned: row.leadsOwned,
+      sqlToOpportunityRate: row.sqlToOpportunityRate,
+      winRate: row.winRate,
+      closedWonRevenue: row.closedWonRevenue,
+      closedCount: row.closedCount,
+      wonCount: row.wonCount,
+    }))
+  );
+
+  const rated = rows.filter((row) => row.winRate != null && Number.isFinite(row.winRate));
+  const closedTotal = rated.reduce((sum, row) => sum + row.closedCount, 0);
+  const wonTotal = rated.reduce((sum, row) => sum + row.wonCount, 0);
+  const overallWinRate = closedTotal === 0 ? null : (wonTotal / closedTotal) * 100;
+  const winRates = rated.map((row) => row.winRate);
+  const minWinRate = winRates.length ? Math.min(...winRates) : null;
+  const maxWinRate = winRates.length ? Math.max(...winRates) : null;
+  const winRateRatio = minWinRate ? maxWinRate / minWinRate : null;
+
+  const relativeRows = rated.map((row) => {
+    const relativeWinRate = overallWinRate ? row.winRate / overallWinRate : null;
+    return {
+      rep: row.owner,
+      winRate: row.winRate,
+      relativeWinRate,
+      insideSkillClip:
+        relativeWinRate != null && relativeWinRate >= SKILL_CLIP_MIN && relativeWinRate <= SKILL_CLIP_MAX,
+      wildOutlier:
+        relativeWinRate == null || relativeWinRate < WILD_OUTLIER_MIN || relativeWinRate > WILD_OUTLIER_MAX,
+    };
+  });
+
+  console.log("b. Win-rate spread versus generator skill variance (±10-15%, clipped to 0.75-1.25x)");
+  console.table([
+    {
+      repCount: rows.length,
+      overallWinRate,
+      minWinRate,
+      maxWinRate,
+      maxOverMin: winRateRatio,
+      skillClip: `${SKILL_CLIP_MIN}-${SKILL_CLIP_MAX}`,
+      wildOutlierCount: relativeRows.filter((row) => row.wildOutlier).length,
+    },
+  ]);
+  console.table(relativeRows);
+
+  const fingerprints = new Map();
+  rows.forEach((row) => {
+    const key = [
+      row.leadsOwned,
+      row.sqlToOpportunityRate == null ? "null" : row.sqlToOpportunityRate.toFixed(6),
+      row.winRate == null ? "null" : row.winRate.toFixed(6),
+      row.closedWonRevenue,
+    ].join("|");
+    if (!fingerprints.has(key)) fingerprints.set(key, []);
+    fingerprints.get(key).push(row.owner);
+  });
+  const duplicateGroups = [...fingerprints.values()].filter((owners) => owners.length > 1);
+  console.log("c. Duplicate rep fingerprints (leads owned + SQL→Opportunity + win rate + revenue)");
+  console.table([
+    {
+      duplicateGroupCount: duplicateGroups.length,
+      duplicateGroups: duplicateGroups.map((owners) => owners.join(", ")).join(" | ") || "none",
+    },
+  ]);
+}
+
 function logChannelPerformanceValidation(summary, immatureRow, noteText) {
   const renderedRows = [...document.querySelectorAll("#channel-performance-table tbody tr")].map((row) => ({
     leadSource: row.cells[0].textContent.trim(),
@@ -1141,6 +1253,7 @@ async function initDashboard() {
   renderTrendsSampleCaption(periodRates);
   renderSegmentationTable(computeSegmentationGrid(leads));
   renderChannelPerformance(leads, spendData);
+  renderRepScorecard(leads);
   renderInsights(InsightEngine.generateInsights(leads));
 
   logOverviewForecastValidation(leads, forecastData);
