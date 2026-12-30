@@ -9,8 +9,7 @@ const FUNNEL_STAGES = [
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
 const TODAY = new Date("2026-12-28");
-const PERIOD_BUCKET_COUNT = 5;
-const PERIOD_LENGTH_DAYS = 36;
+const OUTBOUND_APAC_LOW_CONFIDENCE_N = 5;
 const SEGMENT_SOURCES = ["Paid Search", "Referral", "Webinar", "Outbound", "Partner"];
 const SEGMENT_REGIONS = ["NA", "EMEA", "APAC", "LATAM"];
 const LOW_SAMPLE_THRESHOLD = 10;
@@ -42,37 +41,46 @@ function computeFunnelCounts(leads) {
   }));
 }
 
-function clampPeriodIndex(periodIndex) {
-  if (periodIndex < 0) return 0;
-  if (periodIndex > PERIOD_BUCKET_COUNT - 1) return PERIOD_BUCKET_COUNT - 1;
-  return periodIndex;
-}
-
 function rateToPercent(converted, total) {
   if (total === 0) return null;
   return (converted / total) * 100;
 }
 
-function periodLabel(periodNumber, isOldest, isNewest) {
-  if (isOldest) return `Period ${periodNumber} (oldest)`;
-  if (isNewest) return `Period ${periodNumber} (most recent)`;
-  return `Period ${periodNumber}`;
+function monthKeyFromDate(value) {
+  if (value == null || value === "") return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toISOString().slice(0, 7);
 }
 
-function bucketByPeriod(leads) {
-  const buckets = Array.from({ length: PERIOD_BUCKET_COUNT }, () => ({
-    allSql: 0,
-    allOpp: 0,
-    outboundApacSql: 0,
-    outboundApacOpp: 0,
-  }));
+function formatMonthDisplay(monthKey) {
+  const [year, month] = String(monthKey).split("-").map(Number);
+  const names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  if (!year || !month || month < 1 || month > 12) return monthKey;
+  return `${names[month - 1]} ${year}`;
+}
+
+// Reuse ForecastEngine.computeMoMTrend so this chart shares the monthly-trend month list.
+function monthlySqlTrendMonths(leads) {
+  return ForecastEngine.computeMoMTrend(leads).map((row) => row.periodLabel);
+}
+
+function bucketByMonth(leads) {
+  const months = monthlySqlTrendMonths(leads);
+  const buckets = new Map(
+    months.map((month) => [
+      month,
+      { allSql: 0, allOpp: 0, outboundApacSql: 0, outboundApacOpp: 0 },
+    ])
+  );
 
   leads.forEach((lead) => {
     if (!lead.sql_date) return;
 
-    const daysAgo = Math.floor((TODAY - new Date(lead.sql_date)) / MS_PER_DAY);
-    const periodIndex = clampPeriodIndex(Math.floor(daysAgo / PERIOD_LENGTH_DAYS));
-    const bucket = buckets[periodIndex];
+    const month = monthKeyFromDate(lead.sql_date);
+    const bucket = month ? buckets.get(month) : null;
+    if (!bucket) return;
+
     const reachedOpportunity = lead.opportunity_date != null;
     const isOutboundApac = lead.lead_source === "Outbound" && lead.region === "APAC";
 
@@ -85,33 +93,66 @@ function bucketByPeriod(leads) {
     }
   });
 
-  const periodLabels = [];
-  const overallRates = [];
-  const outboundApacRates = [];
-  const outboundApacSampleSizes = [];
+  const rows = months.map((month) => {
+    const bucket = buckets.get(month);
+    const overallN = bucket.allSql;
+    const outboundApacN = bucket.outboundApacSql;
+    return {
+      month,
+      overallRate: rateToPercent(bucket.allOpp, overallN),
+      overallN,
+      outboundApacRate: rateToPercent(bucket.outboundApacOpp, outboundApacN),
+      outboundApacN,
+      isLowConfidence: outboundApacN < OUTBOUND_APAC_LOW_CONFIDENCE_N,
+    };
+  });
 
-  for (let periodIndex = PERIOD_BUCKET_COUNT - 1; periodIndex >= 0; periodIndex -= 1) {
-    const bucket = buckets[periodIndex];
-    const periodNumber = periodIndex + 1;
-    periodLabels.push(
-      periodLabel(periodNumber, periodNumber === PERIOD_BUCKET_COUNT, periodNumber === 1)
-    );
-    overallRates.push(rateToPercent(bucket.allOpp, bucket.allSql));
-    outboundApacRates.push(rateToPercent(bucket.outboundApacOpp, bucket.outboundApacSql));
-    outboundApacSampleSizes.push(bucket.outboundApacSql);
-  }
-
-  return { periodLabels, overallRates, outboundApacRates, outboundApacSampleSizes };
+  return {
+    rows,
+    months,
+    overallRates: rows.map((row) => row.overallRate),
+    outboundApacRates: rows.map((row) => row.outboundApacRate),
+  };
 }
 
-function renderTrendsSampleCaption(periodRates) {
+function renderTrendsSampleCaption() {
   const caption = document.getElementById("trends-sample-caption");
   if (!caption) return;
+  caption.textContent =
+    "Hollow points indicate months with fewer than 5 Outbound+APAC leads reaching SQL — treat with caution.";
+}
 
-  const sizes = periodRates.outboundApacSampleSizes;
-  const period2n = sizes[sizes.length - 2];
-  const period1n = sizes[sizes.length - 1];
-  caption.textContent = `Outbound + APAC sample sizes: Period 2 n=${period2n}, Period 1 n=${period1n} (leads reaching SQL)`;
+function logMonthlySqlTrendValidation(monthlyRates) {
+  const rows = monthlyRates.rows;
+  console.log("Monthly SQL→Opportunity trend validation");
+  console.log("a. Full monthly table");
+  console.table(
+    rows.map((row) => ({
+      month: row.month,
+      overallRate: row.overallRate == null ? null : Number(row.overallRate.toFixed(2)),
+      overallN: row.overallN,
+      outboundApacRate: row.outboundApacRate == null ? null : Number(row.outboundApacRate.toFixed(2)),
+      outboundApacN: row.outboundApacN,
+      isLowConfidence: row.isLowConfidence,
+    }))
+  );
+
+  const lowConfidenceCount = rows.filter((row) => row.isLowConfidence).length;
+  console.log(
+    `b. Outbound+APAC low-confidence months (n<${OUTBOUND_APAC_LOW_CONFIDENCE_N}): ${lowConfidenceCount} of ${rows.length}`
+  );
+
+  const recentMonths = rows.slice(-2);
+  console.log("c. Most recent 1-2 months vs known Outbound+APAC anomaly (recent ~6.3% vs baseline ~46.5%)");
+  console.table(
+    recentMonths.map((row) => ({
+      month: row.month,
+      outboundApacRate: row.outboundApacRate == null ? null : Number(row.outboundApacRate.toFixed(2)),
+      outboundApacN: row.outboundApacN,
+      isLowConfidence: row.isLowConfidence,
+    }))
+  );
+  return { rows, lowConfidenceCount, recentMonths };
 }
 
 const SEGMENT_TRANSITIONS = {
@@ -1016,17 +1057,18 @@ function logWoWTrendValidation(leads) {
   return { rows, flags };
 }
 
-function renderTrendsChart(periodRates) {
+function renderTrendsChart(monthlyRates) {
   const canvas = document.getElementById("trendsChart");
+  const rows = monthlyRates.rows;
 
   new Chart(canvas, {
     type: "line",
     data: {
-      labels: periodRates.periodLabels,
+      labels: monthlyRates.months,
       datasets: [
         {
           label: "Overall SQL→Opportunity rate",
-          data: periodRates.overallRates,
+          data: monthlyRates.overallRates,
           borderColor: "#0070ba",
           backgroundColor: "rgba(0, 112, 186, 0.12)",
           pointBackgroundColor: "#0070ba",
@@ -1037,10 +1079,12 @@ function renderTrendsChart(periodRates) {
         },
         {
           label: "Outbound + APAC SQL→Opportunity rate",
-          data: periodRates.outboundApacRates,
+          data: monthlyRates.outboundApacRates,
           borderColor: "#e85d04",
           backgroundColor: "rgba(232, 93, 4, 0.12)",
-          pointBackgroundColor: "#e85d04",
+          pointBackgroundColor: rows.map((row) => (row.isLowConfidence ? "#ffffff" : "#e85d04")),
+          pointBorderColor: "#e85d04",
+          pointBorderWidth: rows.map((row) => (row.isLowConfidence ? 2 : 1)),
           pointRadius: 3,
           borderWidth: 2.5,
           tension: 0.2,
@@ -1058,6 +1102,12 @@ function renderTrendsChart(periodRates) {
           callbacks: {
             label: (context) => {
               const value = context.parsed.y;
+              const row = rows[context.dataIndex];
+              if (context.datasetIndex === 1 && row) {
+                const monthLabel = formatMonthDisplay(row.month);
+                if (value == null) return `${monthLabel}: no data (n=${row.outboundApacN})`;
+                return `${monthLabel}: ${value.toFixed(1)}% (n=${row.outboundApacN})`;
+              }
               if (value == null) return `${context.dataset.label}: no data`;
               return `${context.dataset.label}: ${value.toFixed(1)}%`;
             },
@@ -1066,7 +1116,8 @@ function renderTrendsChart(periodRates) {
       },
       scales: {
         x: {
-          title: { display: true, text: "Period (oldest → newest)" },
+          title: { display: true, text: "Month" },
+          ticks: { maxRotation: 45, minRotation: 0, autoSkip: true },
         },
         y: {
           min: 0,
@@ -1279,6 +1330,44 @@ function logLostReasonTrendValidation(leads) {
   if (moves.length) console.table(moves);
 }
 
+function insightCardHtml(insight, extraClass = "", definitionKey = "", definitionLabel = "") {
+  const meta = [];
+  if (insight.type === "anomaly") {
+    meta.push(
+      `Recent ${insight.recentRate.toFixed(1)}% (n=${insight.recentN}) · baseline ${insight.baselineRate.toFixed(1)}% (n=${insight.baselineN}) · drop ${insight.relativeDropPct.toFixed(1)}%`
+    );
+  }
+  if (insight.type === "top_performer") {
+    meta.push(`${insight.rate.toFixed(1)}% SQL→Opportunity · n=${insight.n}`);
+  }
+
+  const reasons =
+    insight.type === "lost_reasons" && Array.isArray(insight.reasons)
+      ? `<ul class="insight-reasons">${insight.reasons
+          .map(
+            (item) =>
+              `<li><span>${item.reason}</span><span>${item.count.toLocaleString("en-US")} · ${item.pct.toFixed(1)}%</span></li>`
+          )
+          .join("")}</ul>`
+      : "";
+
+  const kicker =
+    insight.type === "anomaly" && insight.confidenceTier && insight.confidenceTier !== "High"
+      ? `${insight.confidenceTier} confidence`
+      : insightKicker(insight);
+
+  const kickerHtml = definitionKey
+    ? `<p class="insight-kicker title-with-tip">${kicker} ${definitionTipButton(definitionKey, definitionLabel)}</p>`
+    : `<p class="insight-kicker">${kicker}</p>`;
+
+  return `<article class="insight-card severity-${insight.severity}${extraClass ? ` ${extraClass}` : ""}">
+        ${kickerHtml}
+        <p class="insight-message">${insight.message}</p>
+        ${meta.length ? `<p class="insight-meta">${meta.join("")}</p>` : ""}
+        ${reasons}
+      </article>`;
+}
+
 function renderInsights(insights) {
   const list = document.getElementById("insights-list");
   if (!list) return;
@@ -1288,36 +1377,88 @@ function renderInsights(insights) {
     return;
   }
 
-  list.innerHTML = insights
+  const anomalies = insights.filter((insight) => insight.type === "anomaly");
+  const highAnomalies = anomalies.filter((insight) => insight.confidenceTier === "High");
+  const lowerAnomalies = anomalies.filter((insight) => insight.confidenceTier !== "High");
+  const otherInsights = insights.filter((insight) => insight.type !== "anomaly");
+
+  const highHtml = highAnomalies
+    .map((insight, index) =>
+      insightCardHtml(
+        insight,
+        "",
+        index === 0 ? "high-confidence-anomalies" : "",
+        "About high-confidence anomaly warnings"
+      )
+    )
+    .join("");
+  const lowerHtml = lowerAnomalies.length
+    ? `<div class="insights-lower-confidence">
+        <h3 class="insights-subsection-title title-with-tip">Lower-confidence signals — may be noise ${definitionTipButton("lower-confidence", "About lower-confidence signals")}</h3>
+        <p class="insights-subsection-note">With ~20 segments checked for anomalies, a few will look unusual by chance alone even with no real change — these are flagged for awareness, not as confirmed problems.</p>
+        ${lowerAnomalies.map((insight) => insightCardHtml(insight, "confidence-lower")).join("")}
+      </div>`
+    : "";
+  const otherHtml = otherInsights
     .map((insight) => {
-      const meta = [];
-      if (insight.type === "anomaly") {
-        meta.push(
-          `Recent ${insight.recentRate.toFixed(1)}% (n=${insight.recentN}) · baseline ${insight.baselineRate.toFixed(1)}% (n=${insight.baselineN}) · drop ${insight.relativeDropPct.toFixed(1)}%`
-        );
-      }
       if (insight.type === "top_performer") {
-        meta.push(`${insight.rate.toFixed(1)}% SQL→Opportunity · n=${insight.n}`);
+        return insightCardHtml(insight, "", "top-performer", "About the top performer");
       }
-
-      const reasons =
-        insight.type === "lost_reasons" && Array.isArray(insight.reasons)
-          ? `<ul class="insight-reasons">${insight.reasons
-              .map(
-                (item) =>
-                  `<li><span>${item.reason}</span><span>${item.count.toLocaleString("en-US")} · ${item.pct.toFixed(1)}%</span></li>`
-              )
-              .join("")}</ul>`
-          : "";
-
-      return `<article class="insight-card severity-${insight.severity}">
-        <p class="insight-kicker">${insightKicker(insight)}</p>
-        <p class="insight-message">${insight.message}</p>
-        ${meta.length ? `<p class="insight-meta">${meta.join("")}</p>` : ""}
-        ${reasons}
-      </article>`;
+      if (insight.type === "lost_reasons") {
+        return insightCardHtml(insight, "", "lost-reason-mix", "About Lost Reason Mix");
+      }
+      return insightCardHtml(insight);
     })
     .join("");
+
+  list.innerHTML = `${highHtml}${lowerHtml}${otherHtml}`;
+  bindDefinitionTooltips();
+}
+
+function logAnomalyConfidenceValidation(leads) {
+  const anomalies = InsightEngine.detectRecencyAnomalies(leads);
+  const outboundApac = anomalies.find((row) => row.source === "Outbound" && row.region === "APAC");
+  const others = anomalies.filter((row) => !(row.source === "Outbound" && row.region === "APAC"));
+  const otherHigh = others.filter((row) => row.confidenceTier === "High").length;
+  const otherMediumOrLow = others.filter((row) => row.confidenceTier === "Medium" || row.confidenceTier === "Low").length;
+
+  console.log("Anomaly confidence validation");
+  console.log("a. Flagged anomalies with z-test fields");
+  console.table(
+    anomalies.map((row) => ({
+      segment: `${row.source}+${row.region}`,
+      recentRate: row.recentRate,
+      recentN: row.recentN,
+      baselineRate: row.baselineRate,
+      baselineN: row.baselineN,
+      zScore: row.zScore,
+      pValue: row.pValue,
+      correctedAlpha: row.correctedAlpha,
+      confidenceTier: row.confidenceTier,
+    }))
+  );
+
+  console.log("b. Outbound+APAC planted anomaly confidence");
+  console.table([
+    {
+      segment: outboundApac ? `${outboundApac.source}+${outboundApac.region}` : null,
+      confidenceTier: outboundApac?.confidenceTier ?? null,
+      pValue: outboundApac?.pValue ?? null,
+      correctedAlpha: outboundApac?.correctedAlpha ?? null,
+      isHigh: outboundApac?.confidenceTier === "High",
+    },
+  ]);
+
+  console.log("c. Other currently-flagged anomalies by confidence tier");
+  console.table([
+    {
+      otherFlaggedCount: others.length,
+      otherHigh,
+      otherMediumOrLow,
+      otherMedium: others.filter((row) => row.confidenceTier === "Medium").length,
+      otherLow: others.filter((row) => row.confidenceTier === "Low").length,
+    },
+  ]);
 }
 
 const FUNNEL_COLORS = ["#001c64", "#003087", "#0070ba", "#009cde", "#4db8e8", "#1f9d6a"];
@@ -1387,6 +1528,209 @@ function showOverviewTooltip(event, html) {
 function bindOverviewTooltip(element, html) {
   element.addEventListener("mousemove", (event) => showOverviewTooltip(event, html));
   element.addEventListener("mouseleave", hideOverviewTooltip);
+}
+
+const DEFINITION_TOOLTIPS = {
+  "total-leads":
+    "Total number of leads captured across all channels and regions, regardless of where they currently sit in the funnel.",
+  "win-rate":
+    "Share of all leads that ultimately convert all the way to a closed-won deal — the simplest top-level measure of how efficiently the funnel turns interest into revenue.",
+  "avg-deal-cycle":
+    "Average and median number of days between a lead entering the funnel and the deal closing won. Shorter cycles generally mean faster revenue and more efficient execution.",
+  "open-pipeline":
+    "Total dollar value of deals currently in Opportunity or Proposal stage — not yet won or lost. Represents potential revenue still in play.",
+  "sales-velocity":
+    "A single $-per-day estimate of how fast revenue is being generated, combining deal volume, win rate, deal size, and cycle length. Useful for spotting whether the whole engine is speeding up or slowing down.",
+  funnel:
+    "Shows how many leads make it from one stage to the next. The narrowing shape highlights where the biggest drop-offs happen — i.e. where the business is losing the most potential revenue.",
+  "forecast-momentum":
+    "A quick-glance check on how actual performance compares to what was forecasted and to the same period last year, plus how fast the pipeline is currently moving.",
+  "forecast-detail":
+    "Compares actual results to forecasted targets and to the same quarter last year, by region. Colors flag whether a quarter is on pace, behind, or ahead.",
+  "forecast-accuracy":
+    "Measures, per funnel stage, how far off the forecast typically was from what actually happened. Lower % means that stage's forecast has historically been more reliable.",
+  "monthly-trend":
+    "Tracks monthly lead volume and conversion rate side by side — useful for spotting whether growth in volume is being matched by quality, or whether one is outpacing the other.",
+  "sql-opportunity-monthly":
+    "Compares a specific at-risk channel/region segment against the overall company average, month by month — this is where an emerging problem first becomes visible, before it's big enough to show up in top-line numbers.",
+  "mql-sql-heatmap":
+    "Shows, for every channel/region combination, what share of marketing-qualified leads advance to sales-qualified status. Darker/lighter cells make it easy to spot over- or under-performing combinations.",
+  "sql-opportunity-heatmap":
+    "Same idea, one stage further down the funnel — which channel/region combinations are best or worst at turning a sales-qualified lead into a real sales opportunity.",
+  "channel-performance":
+    "Shows the cost to acquire a customer through each channel (CAC) versus the revenue that channel generates in return (ROI) — answers 'where should the next marketing dollar go?'",
+  "rep-scorecard":
+    "Compares individual sales reps on conversion rate, win rate, and revenue generated, to flag top performers and reps who might need coaching.",
+  "opportunity-aging":
+    "Shows how long currently-open deals have been sitting in the pipeline without closing. Deals that linger a long time are an early-warning sign of stalled or at-risk revenue.",
+  "high-confidence-anomalies":
+    "Flags channel/region combinations where conversion has dropped sharply and the drop is statistically unlikely to be random noise — these deserve real attention.",
+  "lower-confidence":
+    "Flags smaller or less certain dips that could just be normal month-to-month variation, not confirmed problems — shown for awareness, not alarm.",
+  "top-performer":
+    "Highlights the best-converting channel/region combination right now, showing where current strategy and execution are working best.",
+  "lost-reason-mix":
+    "Shows why lost deals are being lost (timing, budget, competitor, etc.) and whether any one reason is becoming more dominant over time. A flat, even distribution means losses aren't concentrated in one fixable cause.",
+};
+
+const EXPECTED_DEFINITION_TIP_COUNT = 21;
+
+function definitionTipButton(key, label) {
+  return `<button type="button" class="definition-tip" data-definition="${key}" aria-label="${label}">ⓘ</button>`;
+}
+
+function pointerFromElement(element) {
+  const box = element.getBoundingClientRect();
+  return { clientX: box.left + box.width / 2, clientY: box.bottom };
+}
+
+function getSectionTooltip(section) {
+  return section?.querySelector(":scope > .funnel-tooltip") || null;
+}
+
+function hideSectionTooltip(section) {
+  const tooltip = getSectionTooltip(section);
+  if (tooltip) tooltip.hidden = true;
+}
+
+function showSectionTooltip(section, event, html) {
+  const tooltip = getSectionTooltip(section);
+  if (!tooltip || !section) return;
+
+  tooltip.innerHTML = html;
+  tooltip.hidden = false;
+  const rootBox = section.getBoundingClientRect();
+  const offsetX = event.clientX - rootBox.left + 12;
+  const offsetY = event.clientY - rootBox.top + 12;
+  const maxLeft = section.clientWidth - tooltip.offsetWidth - 8;
+  const maxTop = section.clientHeight - tooltip.offsetHeight - 8;
+  tooltip.style.left = `${Math.max(8, Math.min(offsetX, maxLeft))}px`;
+  tooltip.style.top = `${Math.max(8, Math.min(offsetY, maxTop))}px`;
+}
+
+function definitionTooltipHost(icon) {
+  const kpiRow = icon.closest(".kpi-row");
+  if (kpiRow) {
+    return {
+      show: (event, html) => showKpiTooltip(event, html),
+      hide: hideKpiTooltip,
+      tooltip: getKpiTooltip(),
+    };
+  }
+
+  const overviewSplit = icon.closest(".overview-split");
+  if (overviewSplit) {
+    return {
+      show: (event, html) => showOverviewTooltip(event, html),
+      hide: hideOverviewTooltip,
+      tooltip: getOverviewTooltip(),
+    };
+  }
+
+  const section = icon.closest(".tab-section");
+  if (section) {
+    return {
+      show: (event, html) => showSectionTooltip(section, event, html),
+      hide: () => hideSectionTooltip(section),
+      tooltip: getSectionTooltip(section),
+    };
+  }
+
+  return null;
+}
+
+function bindDefinitionTooltips() {
+  document.querySelectorAll(".definition-tip").forEach((icon) => {
+    if (icon.dataset.bound === "on") return;
+
+    const html = DEFINITION_TOOLTIPS[icon.dataset.definition];
+    const host = definitionTooltipHost(icon);
+    if (!html || !host?.tooltip) return;
+
+    icon.dataset.bound = "on";
+    const showFromPointer = (event) => {
+      event.stopPropagation();
+      host.show(event, html);
+    };
+    const hideIfIdle = () => {
+      requestAnimationFrame(() => {
+        const hostRoot = icon.closest(".kpi-row, .overview-split, .tab-section");
+        const focusedTip =
+          document.activeElement?.classList?.contains("definition-tip") &&
+          hostRoot?.contains(document.activeElement);
+        const hoveredTip = hostRoot?.querySelector(".definition-tip:hover");
+        if (focusedTip || hoveredTip) return;
+        host.hide();
+      });
+    };
+
+    icon.addEventListener("mouseenter", showFromPointer);
+    icon.addEventListener("mousemove", showFromPointer);
+    icon.addEventListener("mouseleave", (event) => {
+      event.stopPropagation();
+      hideIfIdle();
+    });
+    icon.addEventListener("focus", () => host.show(pointerFromElement(icon), html));
+    icon.addEventListener("blur", hideIfIdle);
+  });
+}
+
+function logDefinitionTooltipValidation(leads, forecastData) {
+  const icons = [...document.querySelectorAll(".definition-tip")];
+  console.log("Definition tooltip validation");
+  console.log(
+    `a. ⓘ icons added: ${icons.length} (expected ${EXPECTED_DEFINITION_TIP_COUNT}); match=${icons.length === EXPECTED_DEFINITION_TIP_COUNT}`
+  );
+
+  const asOf = new Date("2026-12-28");
+  const pacing = ForecastEngine.computePacing(leads, forecastData, asOf);
+  const globalPace = pacing.rows.find((row) => row.Region === "Global");
+  const itf = findForecastRow(ForecastEngine.computeITF(leads, forecastData), "Q4 2026", "Global");
+  const mom = ForecastEngine.computeMoMTrend(leads);
+  const latest = mom[mom.length - 1];
+  const previous = mom[mom.length - 2];
+  const lvrRows = ForecastEngine.computeLeadVelocityRate(leads);
+  const latestLvr = lvrRows[lvrRows.length - 1];
+  const previousLvr = lvrRows[lvrRows.length - 2];
+  const coverage = ForecastEngine.computePipelineCoverage(leads, forecastData);
+  const expectedRowHtml = {
+    pacing: globalPace ? pacingTooltipHtml(globalPace) : "Pacing data is unavailable",
+    itf: itf ? itfTooltipHtml(itf) : "Index to Forecast data is unavailable",
+    momentum: latest ? momentumTooltipHtml(latest, previous) : "Momentum data is unavailable",
+    lvr: latestLvr ? lvrTooltipHtml(latestLvr, previousLvr) : "Lead Velocity Rate data is unavailable",
+    coverage: coverage ? pipelineCoverageTooltipHtml(coverage, forecastData) : "Pipeline coverage data is unavailable",
+  };
+
+  const rowChecks = Object.keys(expectedRowHtml).map((key) => {
+    const row = document.querySelector(`.forecast-stat-row[data-tooltip="${key}"]`);
+    if (!row) return { key, unchanged: false, reason: "row missing" };
+    const box = row.getBoundingClientRect();
+    row.dispatchEvent(
+      new MouseEvent("mousemove", {
+        bubbles: true,
+        clientX: box.left + 8,
+        clientY: box.top + 8,
+      })
+    );
+    const shown = getOverviewTooltip()?.innerHTML || "";
+    row.dispatchEvent(new MouseEvent("mouseleave", { bubbles: true }));
+    return { key, unchanged: shown === expectedRowHtml[key] };
+  });
+  const rowsUnchanged = rowChecks.every((row) => row.unchanged);
+  console.log("b. Existing Forecast & Momentum row tooltips unchanged:", rowsUnchanged);
+  console.table(rowChecks.map((row) => ({ row: row.key, unchanged: row.unchanged })));
+
+  const focusIcon = icons[0];
+  let focusShowsTooltip = false;
+  if (focusIcon) {
+    focusIcon.dispatchEvent(new FocusEvent("focus"));
+    const host = definitionTooltipHost(focusIcon);
+    focusShowsTooltip = Boolean(host?.tooltip && !host.tooltip.hidden && host.tooltip.innerHTML);
+    focusIcon.dispatchEvent(new FocusEvent("blur"));
+  }
+  console.log("c. Keyboard focus reveals definition tooltip:", focusShowsTooltip);
+
+  return { iconCount: icons.length, rowsUnchanged, focusShowsTooltip };
 }
 
 function pointsFromTarget(value) {
@@ -1887,11 +2231,75 @@ function formatForecastMetricLabel(metric) {
   return metric === "ClosedWon" ? "Closed Won" : metric;
 }
 
+function mapeBarColor(mape) {
+  if (mape == null || !Number.isFinite(mape)) return "#7a8499";
+  if (mape < 5) return "#1f9d6a";
+  if (mape <= 10) return "#d4a017";
+  return "#c2410c";
+}
+
+function formatWorstMissCallout(worstMiss) {
+  if (!worstMiss) return "";
+  return `Biggest single miss: ${formatForecastMetricLabel(worstMiss.metric)} in ${worstMiss.region}, ${worstMiss.quarter} — Actual ${formatForecastDetailValue(worstMiss.metric, worstMiss.actual)} vs Forecast ${formatForecastDetailValue(worstMiss.metric, worstMiss.forecast)} (${worstMiss.absPercentError.toFixed(1)}% off)`;
+}
+
+function renderForecastAccuracyChart(rows) {
+  const canvas = document.getElementById("forecast-accuracy-chart");
+  if (!canvas || typeof Chart === "undefined") return null;
+
+  const existing = Chart.getChart(canvas);
+  if (existing) existing.destroy();
+
+  const chartRows = ForecastEngine.METRICS.map((metric) => rows.find((row) => row.metric === metric)).filter(Boolean);
+
+  return new Chart(canvas, {
+    type: "bar",
+    data: {
+      labels: chartRows.map((row) => formatForecastMetricLabel(row.metric)),
+      datasets: [
+        {
+          label: "MAPE",
+          data: chartRows.map((row) => (row.mape == null || !Number.isFinite(row.mape) ? 0 : row.mape)),
+          backgroundColor: chartRows.map((row) => mapeBarColor(row.mape)),
+          borderWidth: 0,
+        },
+      ],
+    },
+    options: {
+      indexAxis: "y",
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: (context) => `${context.parsed.x.toFixed(1)}%`,
+          },
+        },
+      },
+      scales: {
+        x: {
+          min: 0,
+          max: 20,
+          title: { display: true, text: "MAPE %" },
+          ticks: {
+            callback: (value) => `${value}%`,
+          },
+        },
+        y: {
+          ticks: { autoSkip: false },
+        },
+      },
+    },
+  });
+}
+
 function renderForecastAccuracy(leads, forecastData) {
   const table = document.getElementById("forecast-accuracy-table");
   if (!table) return [];
 
-  const rows = [...ForecastEngine.computeForecastAccuracy(leads, forecastData)].sort((a, b) => {
+  const accuracy = ForecastEngine.computeForecastAccuracy(leads, forecastData);
+  const rows = [...accuracy].sort((a, b) => {
     if (a.mape == null && b.mape == null) return 0;
     if (a.mape == null) return 1;
     if (b.mape == null) return -1;
@@ -1909,6 +2317,10 @@ function renderForecastAccuracy(leads, forecastData) {
       </tr>`
       )
       .join("")}</tbody>`;
+
+  renderForecastAccuracyChart(accuracy);
+  const callout = document.getElementById("forecast-accuracy-miss-callout");
+  if (callout) callout.textContent = formatWorstMissCallout(accuracy.worstMiss);
 
   return rows;
 }
@@ -1951,6 +2363,39 @@ function logForecastAccuracyValidation(leads, forecastData) {
       apacQ4RevenueActual: apacQ4?.actual.Revenue ?? null,
       apacQ4RevenueForecast: apacQ4?.forecast.Revenue ?? null,
       apacQ4RevenueAbsPctError: apacRevenueError,
+    },
+  ]);
+
+  const worstMiss = rows.worstMiss;
+  const matchesPlantedAnomaly =
+    worstMiss?.metric === "Revenue" && worstMiss?.region === "APAC" && worstMiss?.quarter === "Q4 2026";
+  const chart = typeof Chart !== "undefined" ? Chart.getChart(document.getElementById("forecast-accuracy-chart")) : null;
+  const barCount = chart?.data?.datasets?.[0]?.data?.length || 0;
+  const calloutText = document.getElementById("forecast-accuracy-miss-callout")?.textContent.trim() || "";
+
+  console.log("c. worstMiss object");
+  console.table([worstMiss || {}]);
+
+  console.log("d. worstMiss vs planted Outbound+APAC / Q4 2026 Revenue anomaly");
+  console.table([
+    {
+      metric: worstMiss?.metric ?? null,
+      region: worstMiss?.region ?? null,
+      quarter: worstMiss?.quarter ?? null,
+      expectedMetric: "Revenue",
+      expectedRegion: "APAC",
+      expectedQuarter: "Q4 2026",
+      matchesPlantedAnomaly,
+    },
+  ]);
+
+  console.log("e. Chart bars and callout box");
+  console.table([
+    {
+      barCount,
+      chartHasSevenBars: barCount === 7,
+      calloutText,
+      calloutPopulated: Boolean(calloutText) && !/undefined|null/i.test(calloutText),
     },
   ]);
 }
@@ -2071,7 +2516,7 @@ function renderFunnelChart(funnelCounts) {
 }
 
 async function initDashboard() {
-  let periodRates = null;
+  let monthlyRates = null;
   let trendsChartRendered = false;
   let monthlyTrendRendered = false;
   let forecastDetailRendered = false;
@@ -2083,8 +2528,8 @@ async function initDashboard() {
   function renderTrendsTabIfNeeded() {
     if (!document.getElementById("trends")?.classList.contains("active")) return;
 
-    if (!trendsChartRendered && periodRates) {
-      renderTrendsChart(periodRates);
+    if (!trendsChartRendered && monthlyRates) {
+      renderTrendsChart(monthlyRates);
       trendsChartRendered = true;
     }
 
@@ -2100,6 +2545,7 @@ async function initDashboard() {
 
     if (!forecastAccuracyRendered && dashboardLeads && dashboardForecast) {
       renderForecastAccuracy(dashboardLeads, dashboardForecast);
+      logForecastAccuracyValidation(dashboardLeads, dashboardForecast);
       forecastAccuracyRendered = true;
     }
   }
@@ -2123,8 +2569,9 @@ async function initDashboard() {
   const funnelCounts = computeFunnelCounts(leads);
   const kpis = computeOverviewKpis(leads);
   const salesVelocity = computeSalesVelocity(funnelCounts, kpis, leads);
-  periodRates = bucketByPeriod(leads);
-  renderTrendsSampleCaption(periodRates);
+  monthlyRates = bucketByMonth(leads);
+  renderTrendsSampleCaption();
+  logMonthlySqlTrendValidation(monthlyRates);
   const sqlOpportunityGrid = computeSegmentationGrid(leads, "sqlToOpportunity");
   const mqlSqlGrid = computeSegmentationGrid(leads, "mqlToSql");
   renderSegmentationTable(sqlOpportunityGrid);
@@ -2134,8 +2581,8 @@ async function initDashboard() {
   renderRepScorecard(leads);
   renderOpportunityAging(leads);
   renderInsights(InsightEngine.generateInsights(leads));
+  logAnomalyConfidenceValidation(leads);
   logLostReasonTrendValidation(leads);
-  logForecastAccuracyValidation(leads, forecastData);
 
   logOverviewForecastValidation(leads, forecastData);
   logWoWTrendValidation(leads);
@@ -2145,6 +2592,8 @@ async function initDashboard() {
   logSalesVelocityValidation(salesVelocity);
   renderFunnelChart(funnelCounts);
   renderForecastMomentumPanel(leads, forecastData);
+  bindDefinitionTooltips();
+  logDefinitionTooltipValidation(leads, forecastData);
   logLeadVelocityRateValidation(leads);
   logPipelineCoverageValidation(leads, forecastData);
   window.addEventListener("resize", () => renderForecastMomentumPanel(leads, forecastData));

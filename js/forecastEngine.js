@@ -236,8 +236,9 @@
 
   function computeForecastAccuracy(leads, forecastData) {
     const regionRows = computeITF(leads, forecastData).filter((row) => row.Region !== GLOBAL);
+    let worstMiss = null;
 
-    return METRICS.map((metric) => {
+    const metrics = METRICS.map((metric) => {
       const errors = [];
       let excludedZeroActualCount = 0;
 
@@ -248,7 +249,18 @@
           excludedZeroActualCount += 1;
           return;
         }
-        errors.push((Math.abs(actual - forecast) / actual) * 100);
+        const absPercentError = (Math.abs(actual - forecast) / actual) * 100;
+        errors.push(absPercentError);
+        if (!worstMiss || absPercentError > worstMiss.absPercentError) {
+          worstMiss = {
+            metric,
+            quarter: row.Quarter,
+            region: row.Region,
+            actual,
+            forecast,
+            absPercentError,
+          };
+        }
       });
 
       return {
@@ -257,6 +269,9 @@
         excludedZeroActualCount,
       };
     });
+
+    metrics.worstMiss = worstMiss;
+    return metrics;
   }
 
   function quarterChronoKey(label) {

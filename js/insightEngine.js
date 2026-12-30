@@ -58,11 +58,55 @@
     };
   }
 
+  function erf(x) {
+    const sign = x < 0 ? -1 : 1;
+    const ax = Math.abs(x);
+    const a1 = 0.254829592;
+    const a2 = -0.284496736;
+    const a3 = 1.421413741;
+    const a4 = -1.453152027;
+    const a5 = 1.061405429;
+    const p = 0.3275911;
+    const t = 1 / (1 + p * ax);
+    const y = 1 - (((((a5 * t + a4) * t + a3) * t + a2) * t + a1) * t * Math.exp(-ax * ax));
+    return sign * y;
+  }
+
+  function normalCdf(z) {
+    return 0.5 * (1 + erf(z / Math.SQRT2));
+  }
+
+  function twoTailedPValue(z) {
+    if (!Number.isFinite(z)) return 1;
+    return Math.min(1, Math.max(0, 2 * (1 - normalCdf(Math.abs(z)))));
+  }
+
+  // Stored rates are percentages; the z-test uses the equivalent proportions.
+  function twoProportionZTest(recentRate, recentN, baselineRate, baselineN) {
+    const p1 = recentRate / 100;
+    const p2 = baselineRate / 100;
+    const x1 = Math.round(p1 * recentN);
+    const x2 = Math.round(p2 * baselineN);
+    const pooledP = (x1 + x2) / (recentN + baselineN);
+    const se = Math.sqrt(pooledP * (1 - pooledP) * (1 / recentN + 1 / baselineN));
+    const zScore = se === 0 ? 0 : (p1 - p2) / se;
+    return { zScore, pValue: twoTailedPValue(zScore) };
+  }
+
+  function confidenceTier(pValue, recentN, correctedAlpha) {
+    if (pValue < correctedAlpha && recentN >= 15) return "High";
+    if (pValue >= 0.05) return "Low";
+    return "Medium";
+  }
+
   function detectRecencyAnomalies(leads, options = DEFAULT_ANOMALY_OPTIONS) {
     const settings = { ...DEFAULT_ANOMALY_OPTIONS, ...options };
     const anomalies = [];
+    const pairs = sourceRegionPairs(leads);
+    const totalTests = pairs.length;
+    const correctedAlpha = totalTests ? 0.05 / totalTests : 0.05;
 
-    sourceRegionPairs(leads).forEach(({ source, region }) => {
+    pairs.forEach(({ source, region }) => {
       const pairLeads = leadsForPair(leads, source, region);
       const recentLeads = [];
       const baselineLeads = [];
@@ -91,6 +135,8 @@
       const relativeDropPct = ((baseline.rate - recent.rate) / baseline.rate) * 100;
       if (relativeDropPct < settings.minRelativeDropPct) return;
 
+      const { zScore, pValue } = twoProportionZTest(recent.rate, recent.n, baseline.rate, baseline.n);
+
       anomalies.push({
         type: "anomaly",
         severity: "warning",
@@ -101,6 +147,10 @@
         recentN: recent.n,
         baselineN: baseline.n,
         relativeDropPct,
+        pValue,
+        zScore,
+        correctedAlpha,
+        confidenceTier: confidenceTier(pValue, recent.n, correctedAlpha),
         message:
           `${source} + ${region} SQL→Opportunity conversion fell to ${formatPct(recent.rate)} ` +
           `in the last 36 days (n=${recent.n}), down from a baseline of ${formatPct(baseline.rate)} ` +

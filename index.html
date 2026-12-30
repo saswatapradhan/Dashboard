@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PayPal Lead-to-Conversion Sales Analytics Dashboard</title>
-  <link rel="stylesheet" href="css/style.css?v=opportunity-aging">
+  <link rel="stylesheet" href="css/style.css?v=definition-tooltips">
 </head>
 <body>
   <header class="site-header">
@@ -28,24 +28,24 @@
 
       <div class="kpi-row">
         <article class="kpi-tile">
-          <p class="kpi-label">Total Leads</p>
+          <p class="kpi-label title-with-tip">Total Leads <button type="button" class="definition-tip" data-definition="total-leads" aria-label="About Total Leads">ⓘ</button></p>
           <p class="kpi-value" id="kpi-total-leads">—</p>
         </article>
         <article class="kpi-tile">
-          <p class="kpi-label">Win Rate</p>
+          <p class="kpi-label title-with-tip">Win Rate <button type="button" class="definition-tip" data-definition="win-rate" aria-label="About Win Rate">ⓘ</button></p>
           <p class="kpi-value" id="kpi-win-rate">—</p>
         </article>
         <article class="kpi-tile" id="kpi-cycle-tile">
-          <p class="kpi-label">Avg Deal Cycle (days)</p>
+          <p class="kpi-label title-with-tip">Avg Deal Cycle (days) <button type="button" class="definition-tip" data-definition="avg-deal-cycle" aria-label="About Avg Deal Cycle">ⓘ</button></p>
           <p class="kpi-value" id="kpi-avg-cycle">—</p>
           <p class="kpi-secondary" id="kpi-median-cycle">—</p>
         </article>
         <article class="kpi-tile">
-          <p class="kpi-label">Open Pipeline Value</p>
+          <p class="kpi-label title-with-tip">Open Pipeline Value <button type="button" class="definition-tip" data-definition="open-pipeline" aria-label="About Open Pipeline Value">ⓘ</button></p>
           <p class="kpi-value" id="kpi-pipeline">—</p>
         </article>
         <article class="kpi-tile">
-          <p class="kpi-label">Sales Velocity</p>
+          <p class="kpi-label title-with-tip">Sales Velocity <button type="button" class="definition-tip" data-definition="sales-velocity" aria-label="About Sales Velocity">ⓘ</button></p>
           <p class="kpi-value" id="kpi-sales-velocity">—</p>
         </article>
         <div class="funnel-tooltip" hidden></div>
@@ -53,13 +53,19 @@
 
       <div class="overview-split">
         <div class="chart-card overview-funnel-card">
-          <h3>Funnel: leads that reached each stage</h3>
+          <div class="title-with-tip">
+            <h3>Funnel: leads that reached each stage</h3>
+            <button type="button" class="definition-tip" data-definition="funnel" aria-label="About the funnel chart">ⓘ</button>
+          </div>
           <div class="funnel-wrap">
             <div id="funnelChart" class="funnel-chart" role="list" aria-label="Funnel of leads that reached each stage"></div>
           </div>
         </div>
         <aside class="chart-card forecast-card" id="forecast-momentum-card" aria-labelledby="forecast-momentum-heading">
-          <h3 id="forecast-momentum-heading">Forecast &amp; Momentum</h3>
+          <div class="title-with-tip">
+            <h3 id="forecast-momentum-heading">Forecast &amp; Momentum</h3>
+            <button type="button" class="definition-tip" data-definition="forecast-momentum" aria-label="About Forecast and Momentum">ⓘ</button>
+          </div>
           <div class="forecast-stat-list" id="forecast-stat-list"></div>
         </aside>
         <div class="funnel-tooltip" hidden></div>
@@ -69,22 +75,31 @@
     <section id="trends" class="tab-section" aria-labelledby="trends-heading">
       <h2 id="trends-heading" class="section-title">Trends</h2>
       <div class="chart-card">
-        <h3>SQL → Opportunity conversion rate by period</h3>
-        <div class="chart-wrap">
-          <canvas id="trendsChart" aria-label="Line chart comparing overall and Outbound plus APAC SQL to Opportunity conversion rates by period"></canvas>
+        <div class="title-with-tip">
+          <h3>SQL → Opportunity conversion rate by month</h3>
+          <button type="button" class="definition-tip" data-definition="sql-opportunity-monthly" aria-label="About the monthly SQL to Opportunity chart">ⓘ</button>
         </div>
-        <p class="chart-caption">Each point shows the conversion rate for leads that reached SQL in that period. Period 1 covers roughly the last 36 days.</p>
-        <p class="chart-caption" id="trends-sample-caption"></p>
+        <div class="chart-wrap">
+          <canvas id="trendsChart" aria-label="Line chart comparing overall and Outbound plus APAC SQL to Opportunity conversion rates by month"></canvas>
+        </div>
+        <p class="chart-caption">Each point shows the conversion rate for leads that reached SQL in that month.</p>
+        <p class="chart-caption" id="trends-sample-caption">Hollow points indicate months with fewer than 5 Outbound+APAC leads reaching SQL — treat with caution.</p>
       </div>
       <div class="chart-card monthly-trend-card">
-        <h3>Lead Volume &amp; Conversion Rate — Monthly Trend</h3>
+        <div class="title-with-tip">
+          <h3>Lead Volume &amp; Conversion Rate — Monthly Trend</h3>
+          <button type="button" class="definition-tip" data-definition="monthly-trend" aria-label="About the monthly lead volume and conversion chart">ⓘ</button>
+        </div>
         <div class="chart-wrap">
           <canvas id="monthlyTrendChart" aria-label="Dual-axis line chart of monthly lead volume and SQL to Opportunity conversion rate"></canvas>
           <div class="funnel-tooltip" hidden></div>
         </div>
       </div>
       <div class="chart-card forecast-detail-card">
-        <h3>Forecast Detail — Actual vs Target</h3>
+        <div class="title-with-tip">
+          <h3>Forecast Detail — Actual vs Target</h3>
+          <button type="button" class="definition-tip" data-definition="forecast-detail" aria-label="About Forecast Detail">ⓘ</button>
+        </div>
         <label class="forecast-detail-controls" for="forecast-detail-metric">
           Metric
           <select id="forecast-detail-metric">
@@ -102,69 +117,104 @@
         </div>
       </div>
       <div class="chart-card forecast-accuracy-card">
-        <h3>Forecast Accuracy (MAPE)</h3>
-        <table id="forecast-accuracy-table" class="forecast-accuracy-table" aria-label="Mean absolute percentage error by forecast metric"></table>
+        <div class="title-with-tip">
+          <h3>Forecast Accuracy (MAPE)</h3>
+          <button type="button" class="definition-tip" data-definition="forecast-accuracy" aria-label="About Forecast Accuracy">ⓘ</button>
+        </div>
+        <div class="forecast-accuracy-layout">
+          <div class="forecast-accuracy-left">
+            <table id="forecast-accuracy-table" class="forecast-accuracy-table" aria-label="Mean absolute percentage error by forecast metric"></table>
+          </div>
+          <div class="forecast-accuracy-right">
+            <div class="chart-wrap forecast-accuracy-chart-wrap">
+              <canvas id="forecast-accuracy-chart" aria-label="Horizontal bar chart of mean absolute percentage error by forecast metric"></canvas>
+            </div>
+            <div class="forecast-accuracy-miss-callout" id="forecast-accuracy-miss-callout"></div>
+          </div>
+        </div>
         <p class="chart-caption">Lower is better — this is the average forecast error across all 32 region-quarter combinations per metric.</p>
       </div>
+      <div class="funnel-tooltip" hidden></div>
     </section>
 
     <section id="segmentation" class="tab-section" aria-labelledby="segmentation-heading">
       <h2 id="segmentation-heading" class="section-title">Segmentation</h2>
       <div class="chart-card">
+        <div class="title-with-tip">
+          <h3>SQL → Opportunity conversion rate by lead source and region</h3>
+          <button type="button" class="definition-tip" data-definition="sql-opportunity-heatmap" aria-label="About the SQL to Opportunity heatmap">ⓘ</button>
+        </div>
         <p class="chart-caption segmentation-caption">SQL → Opportunity conversion rate by lead source and region. Dashed-border cells have fewer than 10 leads reaching SQL and should be read with caution.</p>
         <div class="table-wrap">
           <table id="segmentation-table" class="heatmap-table" aria-label="SQL to Opportunity conversion rate by lead source and region"></table>
         </div>
       </div>
       <div class="chart-card mql-sql-card">
-        <h3>MQL → SQL conversion rate by lead source and region</h3>
+        <div class="title-with-tip">
+          <h3>MQL → SQL conversion rate by lead source and region</h3>
+          <button type="button" class="definition-tip" data-definition="mql-sql-heatmap" aria-label="About the MQL to SQL heatmap">ⓘ</button>
+        </div>
         <p class="chart-caption segmentation-caption">MQL → SQL conversion rate by lead source and region. Dashed-border cells have fewer than 10 leads reaching MQL and should be read with caution.</p>
         <div class="table-wrap">
           <table id="mql-sql-segmentation-table" class="heatmap-table" aria-label="MQL to SQL conversion rate by lead source and region"></table>
         </div>
       </div>
       <div class="chart-card channel-performance-card">
-        <h3>Channel Performance — CAC &amp; ROI</h3>
+        <div class="title-with-tip">
+          <h3>Channel Performance — CAC &amp; ROI</h3>
+          <button type="button" class="definition-tip" data-definition="channel-performance" aria-label="About Channel Performance">ⓘ</button>
+        </div>
         <div class="table-wrap">
           <table id="channel-performance-table" class="heatmap-table" aria-label="All-time channel spend, CAC, and mature-quarter cohort ROI"></table>
         </div>
         <p class="chart-caption" id="channel-performance-note"></p>
       </div>
       <div class="chart-card rep-scorecard-card">
-        <h3>Rep Scorecard</h3>
+        <div class="title-with-tip">
+          <h3>Rep Scorecard</h3>
+          <button type="button" class="definition-tip" data-definition="rep-scorecard" aria-label="About Rep Scorecard">ⓘ</button>
+        </div>
         <div class="table-wrap">
           <table id="rep-scorecard-table" class="heatmap-table" aria-label="Rep scorecard of owned leads, conversion, win rate, and closed-won revenue"></table>
         </div>
       </div>
       <div class="chart-card opportunity-aging-card">
-        <h3>Opportunity Aging</h3>
+        <div class="title-with-tip">
+          <h3>Opportunity Aging</h3>
+          <button type="button" class="definition-tip" data-definition="opportunity-aging" aria-label="About Opportunity Aging">ⓘ</button>
+        </div>
         <div class="table-wrap">
           <table id="opportunity-aging-table" class="heatmap-table" aria-label="Open Opportunity and Proposal deals by age since lead creation"></table>
         </div>
         <p class="chart-caption">Age is measured from lead creation date, not from stage entry — a proxy, since stage-transition timestamps aren't tracked separately.</p>
         <p class="chart-caption" id="opportunity-aging-stale-note"></p>
       </div>
+      <div class="funnel-tooltip" hidden></div>
     </section>
 
     <section id="insights" class="tab-section" aria-labelledby="insights-heading">
       <h2 id="insights-heading" class="section-title">Insights</h2>
       <div id="insights-list" class="insights-list"></div>
       <div class="chart-card lost-reason-trend-card">
-        <h3>Lost Reason Mix by Quarter</h3>
+        <div class="title-with-tip">
+          <h3>Lost Reason Mix by Quarter</h3>
+          <button type="button" class="definition-tip" data-definition="lost-reason-mix" aria-label="About Lost Reason Mix by Quarter">ⓘ</button>
+        </div>
         <div class="chart-wrap">
           <canvas id="lostReasonTrendChart" aria-label="Stacked bar chart of Closed Lost reason share by quarter"></canvas>
           <div class="funnel-tooltip" hidden></div>
         </div>
         <p class="chart-caption" id="lost-reason-trend-caption" hidden></p>
       </div>
+      <div class="funnel-tooltip" hidden></div>
     </section>
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <script src="js/insightEngine.js?v=opportunity-aging"></script>
-  <script src="js/forecastEngine.js?v=opportunity-aging"></script>
-  <script src="js/cacRoiEngine.js?v=opportunity-aging"></script>
-  <script src="js/repScorecardEngine.js?v=opportunity-aging"></script>
-  <script src="js/main.js?v=opportunity-aging"></script>
+  <script src="js/insightEngine.js?v=definition-tooltips"></script>
+  <script src="js/forecastEngine.js?v=definition-tooltips"></script>
+  <script src="js/cacRoiEngine.js?v=definition-tooltips"></script>
+  <script src="js/repScorecardEngine.js?v=definition-tooltips"></script>
+  <script src="js/main.js?v=definition-tooltips-focus3"></script>
 </body>
 </html>
