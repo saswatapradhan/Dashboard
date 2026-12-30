@@ -1355,6 +1355,114 @@ function lvrTooltipHtml(latest, previous) {
   ].join("<br>");
 }
 
+function pipelineCoverageValue(coverage) {
+  if (!coverage) return "n/a";
+  if (coverage.isQuotaExceeded) {
+    const surplus = coverage.closedWonRevenueQTD - coverage.quarterRevenueTarget;
+    return `Quota met — ${formatCurrency(surplus)} surplus`;
+  }
+  if (coverage.coverageRatio == null || !Number.isFinite(coverage.coverageRatio)) return "n/a";
+  return `${coverage.coverageRatio.toFixed(2)}x`;
+}
+
+function pipelineCoverageInsightSentence(coverage) {
+  if (!coverage) return "Pipeline coverage is unavailable";
+  if (coverage.isQuotaExceeded) {
+    return "The quarter revenue quota is already met, so remaining-quota coverage is no longer the constraint";
+  }
+  if (coverage.coverageRatio == null || !Number.isFinite(coverage.coverageRatio)) {
+    return "Pipeline coverage is unavailable";
+  }
+  return coverage.coverageRatio >= 3
+    ? `Coverage is ${coverage.coverageRatio.toFixed(2)}x — at or above the 3x rule of thumb, this quarter looks healthy`
+    : `Coverage is ${coverage.coverageRatio.toFixed(2)}x — below the 3x rule of thumb, this quarter looks thin`;
+}
+
+function forecastQuarterBounds(label) {
+  const match = /^Q([1-4])\s+(\d{4})$/.exec(String(label || ""));
+  if (!match) return null;
+  const quarterNumber = Number(match[1]);
+  const year = Number(match[2]);
+  return {
+    start: new Date(Date.UTC(year, (quarterNumber - 1) * 3, 1)),
+    end: new Date(Date.UTC(year, quarterNumber * 3, 0)),
+  };
+}
+
+function latestForecastQuarter(forecastData) {
+  const quarters = [...new Set((forecastData || []).map((row) => row.Quarter).filter(Boolean))];
+  if (!quarters.length) return null;
+  return quarters.sort((a, b) => {
+    const aBounds = forecastQuarterBounds(a);
+    const bBounds = forecastQuarterBounds(b);
+    return (aBounds?.start || 0) - (bBounds?.start || 0);
+  })[quarters.length - 1];
+}
+
+function quarterElapsedFraction(forecastData, asOf = TODAY) {
+  const quarter = latestForecastQuarter(forecastData);
+  const bounds = forecastQuarterBounds(quarter);
+  if (!bounds || !asOf) return null;
+  const totalDays = (bounds.end - bounds.start) / MS_PER_DAY + 1;
+  const elapsedDays = Math.min(totalDays, Math.max(0, (asOf - bounds.start) / MS_PER_DAY + 1));
+  return totalDays ? elapsedDays / totalDays : null;
+}
+
+const LATE_QUARTER_ELAPSED = 0.75;
+const LATE_QUARTER_COVERAGE_NOTE =
+  "Note: this is late in the quarter, so a high ratio partly reflects a shrinking remaining-quota denominator rather than unusually strong pipeline.";
+
+function pipelineCoverageTooltipHtml(coverage, forecastData) {
+  const lines = [
+    `Open pipeline: ${formatCurrency(coverage.openPipelineValue)}`,
+    `Closed Won revenue QTD: ${formatCurrency(coverage.closedWonRevenueQTD)}`,
+    `Remaining quota: ${formatCurrency(coverage.remainingQuota)}`,
+    "Coverage ratio is open pipeline divided by remaining quota. 3x+ coverage is generally considered healthy; below that is at-risk.",
+  ];
+  const elapsed = quarterElapsedFraction(forecastData);
+  if (elapsed != null && elapsed > LATE_QUARTER_ELAPSED) {
+    lines.push(LATE_QUARTER_COVERAGE_NOTE);
+  }
+  lines.push(pipelineCoverageInsightSentence(coverage));
+  return lines.join("<br>");
+}
+
+function logPipelineCoverageValidation(leads, forecastData) {
+  const coverage = ForecastEngine.computePipelineCoverage(leads, forecastData);
+  const reconciled = coverage.openPipelineValue + coverage.closedWonRevenueQTD;
+  const coincidentalMatch = Math.abs(reconciled - coverage.quarterRevenueTarget) < 1;
+  const renderedRow = document.querySelector('.forecast-stat-row[data-tooltip="coverage"]');
+  const renderedValue = renderedRow?.querySelector(".forecast-stat-value")?.textContent.trim() || "";
+
+  console.log("Pipeline Coverage validation");
+  console.log("a. Current-quarter coverage inputs and ratio");
+  console.table([
+    {
+      quarter: coverage.quarter,
+      openPipelineValue: coverage.openPipelineValue,
+      closedWonRevenueQTD: coverage.closedWonRevenueQTD,
+      quarterRevenueTarget: coverage.quarterRevenueTarget,
+      remainingQuota: coverage.remainingQuota,
+      isQuotaExceeded: coverage.isQuotaExceeded,
+      coverageRatio: coverage.coverageRatio,
+      renderedValue,
+      expectedValue: pipelineCoverageValue(coverage),
+      rowMatches: renderedValue === pipelineCoverageValue(coverage),
+    },
+  ]);
+
+  console.log("b. Open pipeline + Closed Won QTD vs quarter target");
+  console.table([
+    {
+      openPlusClosedWon: reconciled,
+      quarterRevenueTarget: coverage.quarterRevenueTarget,
+      delta: reconciled - coverage.quarterRevenueTarget,
+      coincidentalMatch,
+      looksLikeWrongField: coincidentalMatch,
+    },
+  ]);
+}
+
 function createSvgEl(name, attrs) {
   const el = document.createElementNS(SVG_NS, name);
   Object.entries(attrs).forEach(([key, value]) => {
@@ -1475,6 +1583,7 @@ function renderForecastMomentumPanel(leads, forecastData) {
   const lvrRows = ForecastEngine.computeLeadVelocityRate(leads);
   const latestLvr = lvrRows[lvrRows.length - 1];
   const previousLvr = lvrRows[lvrRows.length - 2];
+  const coverage = ForecastEngine.computePipelineCoverage(leads, forecastData);
 
   const leadsPacing = formatStatPct(globalPace?.pacing.Leads);
   const revenuePacing = formatStatPct(globalPace?.pacing.Revenue);
@@ -1505,6 +1614,11 @@ function renderForecastMomentumPanel(leads, forecastData) {
       <p class="forecast-stat-value">${latestLvr ? `${formatFunnelCount(latestLvr.mqlCount)} MQLs · ${latestLvrPct}` : "n/a"}</p>
       <p class="forecast-stat-caption">${latestLvr ? latestLvr.periodLabel : "n/a"} MQL volume vs the prior month</p>
     </article>
+    <article class="forecast-stat-row" data-tooltip="coverage">
+      <p class="forecast-stat-label">Pipeline Coverage</p>
+      <p class="forecast-stat-value">${pipelineCoverageValue(coverage)}</p>
+      <p class="forecast-stat-caption">${coverage.quarter || "n/a"} open pipeline vs remaining revenue quota</p>
+    </article>
   `;
 
   const tooltipHtml = {
@@ -1512,6 +1626,7 @@ function renderForecastMomentumPanel(leads, forecastData) {
     itf: itf ? itfTooltipHtml(itf) : "Index to Forecast data is unavailable",
     momentum: latest ? momentumTooltipHtml(latest, previous) : "Momentum data is unavailable",
     lvr: latestLvr ? lvrTooltipHtml(latestLvr, previousLvr) : "Lead Velocity Rate data is unavailable",
+    coverage: coverage ? pipelineCoverageTooltipHtml(coverage, forecastData) : "Pipeline coverage data is unavailable",
   };
 
   list.querySelectorAll(".forecast-stat-row").forEach((row) => {
@@ -1913,6 +2028,7 @@ async function initDashboard() {
   renderFunnelChart(funnelCounts);
   renderForecastMomentumPanel(leads, forecastData);
   logLeadVelocityRateValidation(leads);
+  logPipelineCoverageValidation(leads, forecastData);
   window.addEventListener("resize", () => renderForecastMomentumPanel(leads, forecastData));
 
   renderTrendsTabIfNeeded();

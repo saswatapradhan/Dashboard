@@ -259,6 +259,56 @@
     });
   }
 
+  function quarterChronoKey(label) {
+    const match = /^Q([1-4])\s+(\d{4})$/.exec(String(label || ""));
+    if (!match) return Number.NEGATIVE_INFINITY;
+    return Number(match[2]) * 4 + Number(match[1]);
+  }
+
+  function latestForecastQuarter(forecastData) {
+    const quarters = [...new Set((forecastData || []).map((row) => row.Quarter).filter(Boolean))];
+    if (!quarters.length) return null;
+    return quarters.sort((a, b) => quarterChronoKey(a) - quarterChronoKey(b))[quarters.length - 1];
+  }
+
+  function computePipelineCoverage(leads, forecastData) {
+    const quarter = latestForecastQuarter(forecastData);
+    const targetRow = (forecastData || []).find((row) => row.Quarter === quarter && row.Region === GLOBAL);
+    const quarterRevenueTarget = Number(targetRow?.Forecast_Revenue) || 0;
+    const bounds = quarter ? quarterBounds(quarter) : null;
+
+    const openPipelineValue = leads
+      .filter(
+        (lead) =>
+          (lead.current_stage === "Opportunity" || lead.current_stage === "Proposal") &&
+          lead.deal_value != null
+      )
+      .reduce((sum, lead) => sum + Number(lead.deal_value), 0);
+
+    const closedWonRevenueQTD = leads
+      .filter((lead) => {
+        if (lead.current_stage !== "Closed Won" || lead.deal_value == null || !bounds) return false;
+        const closed = parseDate(lead.closed_date);
+        return Boolean(closed && closed >= bounds.start && closed <= bounds.end);
+      })
+      .reduce((sum, lead) => sum + Number(lead.deal_value), 0);
+
+    const remainingRaw = quarterRevenueTarget - closedWonRevenueQTD;
+    const isQuotaExceeded = remainingRaw <= 0;
+    const remainingQuota = isQuotaExceeded ? 0 : remainingRaw;
+    const coverageRatio = isQuotaExceeded ? null : Math.round((openPipelineValue / remainingQuota) * 100) / 100;
+
+    return {
+      quarter,
+      openPipelineValue,
+      closedWonRevenueQTD,
+      quarterRevenueTarget,
+      remainingQuota,
+      coverageRatio,
+      isQuotaExceeded,
+    };
+  }
+
   function fmt(value, digits = 1) {
     return value == null ? "n/a" : `${value.toFixed(digits)}%`;
   }
@@ -308,6 +358,7 @@
     computeMoMTrend,
     computeLeadVelocityRate,
     computeForecastAccuracy,
+    computePipelineCoverage,
     logValidation,
   };
 })(typeof window !== "undefined" ? window : globalThis);
