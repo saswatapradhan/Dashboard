@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PayPal Lead-to-Conversion Sales Analytics Dashboard</title>
-  <link rel="stylesheet" href="css/style.css?v=pipeline-coverage">
+  <link rel="stylesheet" href="css/style.css?v=opportunity-aging">
 </head>
 <body>
   <header class="site-header">
@@ -136,6 +136,14 @@
           <table id="rep-scorecard-table" class="heatmap-table" aria-label="Rep scorecard of owned leads, conversion, win rate, and closed-won revenue"></table>
         </div>
       </div>
+      <div class="chart-card opportunity-aging-card">
+        <h3>Opportunity Aging</h3>
+        <div class="table-wrap">
+          <table id="opportunity-aging-table" class="heatmap-table" aria-label="Open Opportunity and Proposal deals by age since lead creation"></table>
+        </div>
+        <p class="chart-caption">Age is measured from lead creation date, not from stage entry — a proxy, since stage-transition timestamps aren't tracked separately.</p>
+        <p class="chart-caption" id="opportunity-aging-stale-note"></p>
+      </div>
     </section>
 
     <section id="insights" class="tab-section" aria-labelledby="insights-heading">
@@ -153,10 +161,10 @@
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <script src="js/insightEngine.js?v=pipeline-coverage"></script>
-  <script src="js/forecastEngine.js?v=pipeline-coverage"></script>
-  <script src="js/cacRoiEngine.js?v=pipeline-coverage"></script>
-  <script src="js/repScorecardEngine.js?v=pipeline-coverage"></script>
-  <script src="js/main.js?v=pipeline-coverage-late-quarter"></script>
+  <script src="js/insightEngine.js?v=opportunity-aging"></script>
+  <script src="js/forecastEngine.js?v=opportunity-aging"></script>
+  <script src="js/cacRoiEngine.js?v=opportunity-aging"></script>
+  <script src="js/repScorecardEngine.js?v=opportunity-aging"></script>
+  <script src="js/main.js?v=opportunity-aging"></script>
 </body>
 </html>

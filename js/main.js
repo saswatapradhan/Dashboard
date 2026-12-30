@@ -359,6 +359,123 @@ function renderRepScorecard(leads) {
   logRepScorecardValidation(rows);
 }
 
+function formatAgingAvgValue(value) {
+  return value == null || !Number.isFinite(value) ? "—" : formatCurrency(value);
+}
+
+function opportunityAgingStaleNote(aging) {
+  const valuePct =
+    aging.stalePercentOfValue == null || !Number.isFinite(aging.stalePercentOfValue)
+      ? "n/a"
+      : `${aging.stalePercentOfValue.toFixed(1)}%`;
+  return `${valuePct} of open pipeline value (${Number(aging.staleCount).toLocaleString("en-US")} deals) has been open 90+ days.`;
+}
+
+function renderOpportunityAging(leads) {
+  const table = document.getElementById("opportunity-aging-table");
+  const staleNote = document.getElementById("opportunity-aging-stale-note");
+  if (!table || !window.ForecastEngine) return null;
+
+  const aging = ForecastEngine.computeOpportunityAging(leads);
+
+  table.innerHTML = `<thead><tr>
+      <th scope="col">Bucket</th>
+      <th scope="col">Count</th>
+      <th scope="col">Total Value</th>
+      <th scope="col">Avg Value</th>
+    </tr></thead><tbody>${aging.buckets
+      .map(
+        (row) => `<tr>
+        <th scope="row">${row.bucket}</th>
+        <td>${Number(row.count).toLocaleString("en-US")}</td>
+        <td>${formatCurrency(row.totalValue)}</td>
+        <td>${formatAgingAvgValue(row.avgValue)}</td>
+      </tr>`
+      )
+      .join("")}</tbody>`;
+
+  if (staleNote) {
+    staleNote.classList.add("opportunity-aging-stale-note");
+    staleNote.textContent = opportunityAgingStaleNote(aging);
+  }
+
+  logOpportunityAgingValidation(leads, aging);
+  return aging;
+}
+
+function logOpportunityAgingValidation(leads, aging) {
+  const openLeads = leads.filter(
+    (lead) => lead.current_stage === "Opportunity" || lead.current_stage === "Proposal"
+  );
+  const bucketCountSum = aging.buckets.reduce((sum, row) => sum + row.count, 0);
+  const renderedRows = [...document.querySelectorAll("#opportunity-aging-table tbody tr")];
+
+  console.log("Opportunity Aging validation");
+  console.log("a. All 4 buckets with count, totalValue, avgValue");
+  console.table(
+    aging.buckets.map((row) => ({
+      bucket: row.bucket,
+      count: row.count,
+      totalValue: row.totalValue,
+      avgValue: row.avgValue,
+    }))
+  );
+
+  console.log("b. Stale 90+ share");
+  console.table([
+    {
+      staleCount: aging.staleCount,
+      staleValue: aging.staleValue,
+      stalePercentOfCount: aging.stalePercentOfCount,
+      stalePercentOfValue: aging.stalePercentOfValue,
+      renderedStaleNote: document.getElementById("opportunity-aging-stale-note")?.textContent.trim() || "",
+    },
+  ]);
+
+  console.log("c. Bucket count sum vs currently-open Opportunity + Proposal leads");
+  console.table([
+    {
+      bucketCountSum,
+      currentlyOpenCount: openLeads.length,
+      countsMatch: bucketCountSum === openLeads.length,
+      renderedRowCount: renderedRows.length,
+    },
+  ]);
+
+  const staleLeads = openLeads
+    .map((lead) => {
+      const created = new Date(lead.created_date);
+      const ageDays = Math.floor((TODAY - created) / MS_PER_DAY);
+      return {
+        lead_id: lead.lead_id,
+        current_stage: lead.current_stage,
+        created_date: lead.created_date,
+        ageDays,
+        olderThan90Days: ageDays > 90,
+      };
+    })
+    .filter((row) => row.ageDays > 90)
+    .sort((a, b) => b.ageDays - a.ageDays);
+  const spotChecks = staleLeads.slice(0, 3);
+  const staleBucket = aging.buckets.find((row) => row.bucket === "90+ days");
+
+  console.log("d. Spot-check 90+ days bucket against created_date older than 90 days before today");
+  console.table([
+    {
+      asOf: TODAY.toISOString().slice(0, 10),
+      staleBucketCount: staleBucket?.count ?? 0,
+      independentlyOlderThan90: staleLeads.length,
+      spotCheckCount: spotChecks.length,
+      allSpotChecksOlderThan90: spotChecks.every((row) => row.olderThan90Days),
+    },
+  ]);
+  if (spotChecks.length) {
+    console.table(spotChecks);
+  } else {
+    console.log("No currently-open Opportunity or Proposal leads are older than 90 days in this snapshot.");
+  }
+}
+
 function logRepScorecardValidation(rows) {
   const SKILL_CLIP_MIN = 0.75;
   const SKILL_CLIP_MAX = 1.25;
@@ -2015,6 +2132,7 @@ async function initDashboard() {
   logSegmentationHeatmapValidation(sqlOpportunityGrid, mqlSqlGrid);
   renderChannelPerformance(leads, spendData);
   renderRepScorecard(leads);
+  renderOpportunityAging(leads);
   renderInsights(InsightEngine.generateInsights(leads));
   logLostReasonTrendValidation(leads);
   logForecastAccuracyValidation(leads, forecastData);

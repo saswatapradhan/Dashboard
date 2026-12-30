@@ -426,8 +426,14 @@ body {
   margin-top: 1.25rem;
 }
 
-.rep-scorecard-card {
+.rep-scorecard-card,
+.opportunity-aging-card {
   margin-top: 1.25rem;
+}
+
+.opportunity-aging-stale-note {
+  font-weight: 700;
+  color: var(--navy);
 }
 
 .table-wrap {

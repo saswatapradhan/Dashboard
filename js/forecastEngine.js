@@ -309,6 +309,55 @@
     };
   }
 
+  const AGING_BUCKETS = ["0-30 days", "31-60 days", "61-90 days", "90+ days"];
+
+  function agingBucket(ageDays) {
+    if (ageDays <= 30) return "0-30 days";
+    if (ageDays <= 60) return "31-60 days";
+    if (ageDays <= 90) return "61-90 days";
+    return "90+ days";
+  }
+
+  function computeOpportunityAging(leads) {
+    const totals = Object.fromEntries(
+      AGING_BUCKETS.map((bucket) => [bucket, { bucket, count: 0, totalValue: 0 }])
+    );
+    let openCount = 0;
+    let openValue = 0;
+
+    (leads || []).forEach((lead) => {
+      if (lead.current_stage !== "Opportunity" && lead.current_stage !== "Proposal") return;
+      const created = parseDate(lead.created_date);
+      if (!created) return;
+      const ageDays = Math.max(0, Math.floor((TODAY - created) / MS_PER_DAY));
+      const bucket = agingBucket(ageDays);
+      const value = Number(lead.deal_value) || 0;
+      totals[bucket].count += 1;
+      totals[bucket].totalValue += value;
+      openCount += 1;
+      openValue += value;
+    });
+
+    const buckets = AGING_BUCKETS.map((bucket) => {
+      const row = totals[bucket];
+      return {
+        bucket: row.bucket,
+        count: row.count,
+        totalValue: row.totalValue,
+        avgValue: row.count ? row.totalValue / row.count : null,
+      };
+    });
+
+    const stale = buckets[buckets.length - 1];
+    return {
+      buckets,
+      staleCount: stale.count,
+      staleValue: stale.totalValue,
+      stalePercentOfCount: openCount ? (stale.count / openCount) * 100 : 0,
+      stalePercentOfValue: openValue ? (stale.totalValue / openValue) * 100 : 0,
+    };
+  }
+
   function fmt(value, digits = 1) {
     return value == null ? "n/a" : `${value.toFixed(digits)}%`;
   }
@@ -359,6 +408,7 @@
     computeLeadVelocityRate,
     computeForecastAccuracy,
     computePipelineCoverage,
+    computeOpportunityAging,
     logValidation,
   };
 })(typeof window !== "undefined" ? window : globalThis);
