@@ -31,6 +31,10 @@ async function loadForecastData() {
   return loadJson("data/forecast.json", "forecast data");
 }
 
+async function loadSpendData() {
+  return loadJson("data/marketing_spend.json", "marketing spend data");
+}
+
 function computeFunnelCounts(leads) {
   return FUNNEL_STAGES.map((stage) => ({
     stage: stage.key,
@@ -171,6 +175,93 @@ function renderSegmentationTable(grid) {
   }).join("");
 
   table.innerHTML = `<thead><tr>${headerCells}</tr></thead><tbody>${bodyRows}</tbody>`;
+}
+
+function formatCacCurrency(value) {
+  if (value == null || !Number.isFinite(value)) return "—";
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
+function formatRoiMultiple(value) {
+  return value == null || !Number.isFinite(value) ? "—" : `${value.toFixed(2)}x`;
+}
+
+function renderChannelPerformance(leads, spendData) {
+  const table = document.getElementById("channel-performance-table");
+  const note = document.getElementById("channel-performance-note");
+  if (!table || !note || !window.CacRoiEngine) return;
+
+  const summary = [...CacRoiEngine.computeChannelSummary(leads, spendData)].sort(
+    (a, b) => (b.cohortROI || 0) - (a.cohortROI || 0)
+  );
+  const performance = CacRoiEngine.computeChannelPerformance(leads, spendData);
+  const immatureRow = performance.find(
+    (row) => row.Quarter === "Q4 2026" && row.Region === "APAC" && row.Lead_Source === "Outbound"
+  );
+  const liveRoi = formatRoiMultiple(immatureRow?.cohortROI);
+
+  table.innerHTML = `<thead><tr>
+      <th scope="col">Lead Source</th>
+      <th scope="col">Total Spend</th>
+      <th scope="col">Leads Acquired</th>
+      <th scope="col">CAC</th>
+      <th scope="col">Cohort ROI</th>
+    </tr></thead><tbody>${summary
+      .map(
+        (row) => `<tr>
+        <th scope="row">${row.Lead_Source}</th>
+        <td>${formatCurrency(row.Spend)}</td>
+        <td>${Number(row.leadsCreated).toLocaleString("en-US")}</td>
+        <td>${formatCacCurrency(row.CAC)}</td>
+        <td>${formatRoiMultiple(row.cohortROI)}</td>
+      </tr>`
+      )
+      .join("")}</tbody>`;
+
+  note.textContent = `ROI reflects mature quarters only — Q4 2026 is excluded as its cohort hasn't fully closed yet (currently tracking at ${liveRoi}, likely to settle lower given this quarter's conversion anomaly).`;
+  logChannelPerformanceValidation(summary, immatureRow, note.textContent);
+}
+
+function logChannelPerformanceValidation(summary, immatureRow, noteText) {
+  const renderedRows = [...document.querySelectorAll("#channel-performance-table tbody tr")].map((row) => ({
+    leadSource: row.cells[0].textContent.trim(),
+    spend: row.cells[1].textContent.trim(),
+    leads: row.cells[2].textContent.trim(),
+    cac: row.cells[3].textContent.trim(),
+    roi: row.cells[4].textContent.trim(),
+  }));
+
+  console.log("Channel Performance validation");
+  console.log("a. Summary rows sorted by Cohort ROI");
+  console.table(
+    summary.map((row, index) => ({
+      leadSource: row.Lead_Source,
+      cac: row.CAC,
+      cohortROI: row.cohortROI,
+      renderedSource: renderedRows[index]?.leadSource,
+      renderedCac: renderedRows[index]?.cac,
+      renderedRoi: renderedRows[index]?.roi,
+    }))
+  );
+
+  const liveRoi = formatRoiMultiple(immatureRow?.cohortROI);
+  console.log("b. Immature-quarter note");
+  console.table([
+    {
+      quarter: immatureRow?.Quarter,
+      region: immatureRow?.Region,
+      leadSource: immatureRow?.Lead_Source,
+      liveCohortROI: immatureRow?.cohortROI,
+      formattedLiveRoi: liveRoi,
+      noteIncludesLiveRoi: noteText.includes(liveRoi),
+      noteText,
+    },
+  ]);
 }
 
 function setupTabSwitching(onTabChange) {
@@ -1041,7 +1132,7 @@ async function initDashboard() {
     renderTrendsTabIfNeeded();
   });
 
-  const [leads, forecastData] = await Promise.all([loadData(), loadForecastData()]);
+  const [leads, forecastData, spendData] = await Promise.all([loadData(), loadForecastData(), loadSpendData()]);
   dashboardLeads = leads;
   dashboardForecast = forecastData;
   const funnelCounts = computeFunnelCounts(leads);
@@ -1049,6 +1140,7 @@ async function initDashboard() {
   periodRates = bucketByPeriod(leads);
   renderTrendsSampleCaption(periodRates);
   renderSegmentationTable(computeSegmentationGrid(leads));
+  renderChannelPerformance(leads, spendData);
   renderInsights(InsightEngine.generateInsights(leads));
 
   logOverviewForecastValidation(leads, forecastData);

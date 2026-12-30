@@ -155,6 +155,216 @@ body {
   height: 360px;
 }
 
+.overview-split {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 1rem;
+  align-items: stretch;
+}
+
+.overview-funnel-card,
+.forecast-card {
+  min-width: 0;
+}
+
+.forecast-card {
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+  overflow: hidden;
+}
+
+.forecast-stat-list {
+  display: grid;
+  gap: 0.75rem;
+  overflow-y: auto;
+  min-height: 0;
+  padding-right: 0.2rem;
+}
+
+.forecast-stat-row {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.7rem 0.8rem;
+  background: #f8fbfe;
+  cursor: pointer;
+}
+
+.forecast-stat-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.forecast-stat-value {
+  margin: 0.28rem 0 0;
+  color: var(--navy);
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.forecast-stat-caption {
+  margin: 0.22rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.monthly-trend-card {
+  margin-top: 1.25rem;
+}
+
+.forecast-detail-card {
+  margin-top: 1.25rem;
+}
+
+.forecast-detail-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0 0 0.8rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.forecast-detail-controls select {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  padding: 0.35rem 0.55rem;
+}
+
+.forecast-detail-table-wrap {
+  max-height: 460px;
+  overflow-y: auto;
+  overflow-x: auto;
+}
+
+.forecast-detail-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--card);
+  color: var(--text);
+}
+
+.forecast-detail-table th,
+.forecast-detail-table td {
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  padding: 0.55rem 0.7rem;
+  text-align: center;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.forecast-detail-table th:first-child,
+.forecast-detail-table td:first-child {
+  border-left: 1px solid var(--border);
+}
+
+.forecast-detail-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #eef3f9;
+  color: var(--navy);
+  font-size: 0.88rem;
+  font-weight: 700;
+  border-top: 1px solid var(--border);
+}
+
+.forecast-detail-table td.itf-green {
+  background: #c7e8cf;
+}
+
+.forecast-detail-table td.itf-amber {
+  background: #f6ebae;
+}
+
+.forecast-detail-table td.itf-red {
+  background: #f6c9c9;
+}
+
+.funnel-wrap {
+  position: relative;
+  height: 400px;
+}
+
+.funnel-chart {
+  width: 100%;
+  height: 100%;
+}
+
+.funnel-chart svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.funnel-stage {
+  cursor: pointer;
+  outline: none;
+}
+
+.funnel-stage:hover,
+.funnel-stage:focus {
+  filter: brightness(1.08);
+}
+
+.funnel-label {
+  fill: #fff;
+  stroke: rgba(0, 28, 100, 0.72);
+  stroke-width: 3.5px;
+  paint-order: stroke fill;
+  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  font-size: 13px;
+  font-weight: 650;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  pointer-events: none;
+}
+
+.funnel-label-overflow {
+  fill: var(--navy);
+  stroke: none;
+}
+
+.funnel-label-pill {
+  fill: #fff;
+  stroke: var(--border);
+  stroke-width: 1;
+  pointer-events: none;
+}
+
+.funnel-tooltip {
+  position: absolute;
+  z-index: 2;
+  max-width: 320px;
+  padding: 0.55rem 0.7rem;
+  background: var(--navy);
+  color: #fff;
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  font-size: 0.82rem;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.funnel-tooltip[hidden] {
+  display: none;
+}
+
+.funnel-tooltip strong {
+  display: block;
+  margin-bottom: 0.2rem;
+}
+
 .chart-caption {
   margin: 0.9rem 0 0;
   color: var(--muted);
@@ -169,6 +379,10 @@ body {
 
 .segmentation-caption {
   margin: 0 0 0.9rem;
+}
+
+.channel-performance-card {
+  margin-top: 1.25rem;
 }
 
 .table-wrap {
@@ -319,6 +533,14 @@ body {
 @media (max-width: 900px) {
   .kpi-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .overview-split {
+    grid-template-columns: 1fr;
+  }
+
+  .forecast-card {
+    max-height: 280px;
   }
 }
 
