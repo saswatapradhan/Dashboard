@@ -2581,8 +2581,14 @@ const STORY_SCENE_CAST = {
     ],
   },
   2: { layout: "side", person: { name: "Priya", pose: "pointing" } },
-  3: { layout: "side", person: { name: "Maya", pose: "walking" } },
-  4: { layout: "side", person: { name: "Sam", pose: "explaining" } },
+  3: { layout: "funnel-flow", person: { name: "Maya", pose: "walking" } },
+  4: {
+    layout: "handoff",
+    people: [
+      { name: "Priya", pose: "explaining" },
+      { name: "Sam", pose: "explaining" },
+    ],
+  },
   5: { layout: "side", person: { name: "Jordan", pose: "worried" } },
   6: { layout: "side", person: { name: "Jordan", pose: "pointing" } },
   7: { layout: "side", person: { name: "Maya", pose: "celebrating" } },
@@ -2717,12 +2723,14 @@ function renderCharacterSvg({ name, pose, outfitColor, hairColor, flip }) {
   </svg>`;
 }
 
-function storyCharacterFigure(person, { small = false, flip = false } = {}) {
+function storyCharacterFigure(person, { small = false, flip = false, enterFrom = "left", walkingIn = true, enter = walkingIn } = {}) {
   const cast = STORY_CAST[person.name];
-  return `<figure class="story-character${small ? " story-character-small" : ""}">
+  const pose = walkingIn ? "walking" : person.pose;
+  const enterClass = enter ? ` is-entering story-enter-${enterFrom}` : "";
+  return `<figure class="story-character${small ? " story-character-small" : ""}${enterClass}" data-name="${cast.name}" data-rest-pose="${person.pose}" data-flip="${flip ? "true" : "false"}">
     ${renderCharacterSvg({
       name: cast.name,
-      pose: person.pose,
+      pose,
       outfitColor: cast.outfitColor,
       hairColor: cast.hairColor,
       flip,
@@ -2738,18 +2746,131 @@ function wrapStorySceneHtml(scene) {
   if (spec.layout === "ensemble") {
     return `<div class="story-scene-layout story-scene-ensemble">
       <div class="story-scene-copy">${scene.html}</div>
-      <div class="story-cast-row">${spec.people.map((person) => storyCharacterFigure(person, { small: true })).join("")}</div>
+      <div class="story-cast-row">${spec.people
+        .map((person, index) =>
+          storyCharacterFigure(person, { small: true, enterFrom: index < 2 ? "left" : "right" })
+        )
+        .join("")}</div>
+    </div>`;
+  }
+
+  if (spec.layout === "funnel-flow") {
+    const maya = `<div class="story-flow-maya">${storyCharacterFigure(spec.person, { walkingIn: true, enter: false })}</div>`;
+    const html = scene.html.replace(
+      '<div class="story-lead-tokens">',
+      `${maya}<div class="story-lead-tokens">`
+    );
+    return `<div class="story-scene-layout story-scene-funnel-flow">
+      <div class="story-scene-copy">${html}</div>
+    </div>`;
+  }
+
+  if (spec.layout === "handoff") {
+    return `<div class="story-scene-layout story-scene-handoff">
+      <div class="story-handoff-stage">
+        <div class="story-handoff-priya is-crossing">${storyCharacterFigure(spec.people[0], { enterFrom: "left", walkingIn: false })}</div>
+        <div class="story-handoff-clipboard" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div class="story-handoff-sam">${storyCharacterFigure(spec.people[1], { enterFrom: "right", walkingIn: false })}</div>
+      </div>
+      <div class="story-scene-copy story-pulse-copy">${scene.html}</div>
     </div>`;
   }
 
   return `<div class="story-scene-layout">
-    <div class="story-cast-slot">${storyCharacterFigure(spec.person)}</div>
+    <div class="story-cast-slot">${storyCharacterFigure(spec.person, { enterFrom: "left" })}</div>
     <div class="story-scene-copy">${scene.html}</div>
   </div>`;
 }
 
+const storyMotionTimers = [];
+
+function clearStoryMotionTimers() {
+  while (storyMotionTimers.length) {
+    clearTimeout(storyMotionTimers.pop());
+  }
+}
+
+function settleStoryCharacter(figure, poseOverride) {
+  if (!figure) return;
+  const name = figure.dataset.name;
+  const cast = STORY_CAST[name];
+  const pose = poseOverride || figure.dataset.restPose;
+  const flip = figure.dataset.flip === "true";
+  const svg = figure.querySelector("svg");
+  if (!cast || !svg) return;
+  svg.outerHTML = renderCharacterSvg({
+    name: cast.name,
+    pose,
+    outfitColor: cast.outfitColor,
+    hairColor: cast.hairColor,
+    flip,
+  });
+  figure.classList.remove("is-entering");
+  figure.dataset.restPose = pose;
+}
+
+function playStorySceneMotion(sceneId) {
+  clearStoryMotionTimers();
+  const sceneEl = document.getElementById("story-scene");
+  if (!sceneEl) return;
+
+  if (sceneId === 3) {
+    const flow = sceneEl.querySelector(".story-funnel-flow");
+    const mayaWrap = sceneEl.querySelector(".story-flow-maya");
+    requestAnimationFrame(() => {
+      flow?.classList.add("is-running");
+      mayaWrap?.classList.add("is-walking");
+    });
+    return;
+  }
+
+  const figures = [...sceneEl.querySelectorAll(".story-character")];
+  requestAnimationFrame(() => {
+    sceneEl.querySelector(".story-handoff-priya")?.classList.add("is-crossing");
+  });
+
+  storyMotionTimers.push(
+    window.setTimeout(() => {
+      figures.forEach((figure) => {
+        if (sceneId === 4) return;
+        settleStoryCharacter(figure);
+      });
+    }, 740)
+  );
+
+  if (sceneId !== 4) return;
+
+  storyMotionTimers.push(
+    window.setTimeout(() => {
+      const stage = sceneEl.querySelector(".story-handoff-stage");
+      const priya = sceneEl.querySelector('.story-handoff-priya .story-character');
+      stage?.classList.add("is-handoff");
+      settleStoryCharacter(priya, "neutral");
+    }, 920)
+  );
+  storyMotionTimers.push(
+    window.setTimeout(() => {
+      const sam = sceneEl.querySelector('.story-handoff-sam .story-character');
+      settleStoryCharacter(sam, "thumbsup");
+    }, 1400)
+  );
+  storyMotionTimers.push(
+    window.setTimeout(() => {
+      sceneEl.querySelector(".story-pulse-copy")?.classList.add("is-visible");
+    }, 1750)
+  );
+}
+
 const STORY_SCENE_COUNT = 10;
-const STORY_AUTO_ADVANCE_MS = 1000;
+const STORY_AUTO_ADVANCE_MS = 4000;
+const STORY_SCENE_DWELL_MS = {
+  3: 6000,
+  4: 5000,
+};
+
+function storySceneDwellMs(sceneId) {
+  return STORY_SCENE_DWELL_MS[sceneId] ?? STORY_AUTO_ADVANCE_MS;
+}
 
 const storyState = {
   index: 0,
@@ -2809,11 +2930,24 @@ function buildStoryScenes(data) {
   const coverageLabel = pipelineCoverageValue(coverage);
   const stalePct = formatStoryPct(opportunityAging?.stalePercentOfValue);
 
-  const funnelItems = funnelCounts
+  const funnelGates = funnelCounts
     .map((stage) => {
       const pctOfLead = leadCount === 0 ? 0 : (stage.count / leadCount) * 100;
-      return `<li><span>${stage.stage}</span><span>${formatFunnelCount(stage.count)} · ${formatFunnelPct(pctOfLead)} of Leads</span></li>`;
+      return `<div class="story-funnel-gate">
+        <span class="story-funnel-gate-line"></span>
+        <span class="story-funnel-gate-label">${stage.stage}</span>
+        <span class="story-funnel-gate-pct">${formatFunnelCount(stage.count)} · ${formatFunnelPct(pctOfLead)} of Leads</span>
+      </div>`;
     })
+    .join("");
+  const leadDropStages = [null, "closed", "proposal", "opportunity", "opportunity", "sql", "sql", "mql", "mql", "mql"];
+  const leadTokens = leadDropStages
+    .map(
+      (drop, index) =>
+        `<span class="story-lead-token" style="--token-i:${index}; top:${12 + (index % 3) * 12}px"${
+          drop ? ` data-drop="${drop}"` : ""
+        }></span>`
+    )
     .join("");
 
   const lostItems = (lostReasons?.reasons || [])
@@ -2859,7 +2993,11 @@ function buildStoryScenes(data) {
         "funnelCounts from computeFunnelCounts(leads); Closed Won % of Leads uses the same count/leadCount math as the Overview funnel.",
       html: `<p class="story-kicker">Scene 3 of ${STORY_SCENE_COUNT}</p>
         <h3>The Funnel</h3>
-        <ul class="story-funnel-list">${funnelItems}</ul>
+        <div class="story-funnel-flow">
+          <div class="story-funnel-flow-head"><span>Leads · ${leadCount.toLocaleString("en-US")}</span><span>Customers</span></div>
+          <div class="story-funnel-gates">${funnelGates}</div>
+          <div class="story-lead-tokens">${leadTokens}</div>
+        </div>
         <p class="story-line">Only ${formatFunnelPct(closedWonPct)} of leads become revenue.</p>`,
     },
     {
@@ -2967,6 +3105,7 @@ function renderStoryScene() {
 
   sceneEl.innerHTML = wrapStorySceneHtml(scene);
   sceneEl.dataset.scene = String(storyState.index + 1);
+  playStorySceneMotion(scene.id);
   renderStoryDots();
 
   if (playBtn) {
@@ -3002,6 +3141,35 @@ function pauseStoryPlayback() {
   }
 }
 
+function scheduleStoryAdvance() {
+  if (storyState.timer != null) {
+    clearTimeout(storyState.timer);
+    storyState.timer = null;
+  }
+  if (!storyState.playing) return;
+  if (storyState.index >= STORY_SCENE_COUNT - 1) {
+    pauseStoryPlayback();
+    return;
+  }
+  const generation = storyState.timerGeneration;
+  const sceneId = storyState.scenes[storyState.index]?.id ?? storyState.index + 1;
+  storyState.timer = window.setTimeout(() => {
+    if (generation !== storyState.timerGeneration || !storyState.playing) return;
+    storyState.timer = null;
+    if (storyState.index >= STORY_SCENE_COUNT - 1) {
+      pauseStoryPlayback();
+      return;
+    }
+    storyState.index += 1;
+    renderStoryScene();
+    if (storyState.index >= STORY_SCENE_COUNT - 1) {
+      pauseStoryPlayback();
+      return;
+    }
+    scheduleStoryAdvance();
+  }, storySceneDwellMs(sceneId));
+}
+
 function startStoryPlayback() {
   stopStoryTimer();
   if (storyState.index >= STORY_SCENE_COUNT - 1) {
@@ -3009,21 +3177,15 @@ function startStoryPlayback() {
     return;
   }
   storyState.playing = true;
-  const generation = storyState.timerGeneration;
-  storyState.timer = setInterval(() => {
-    if (generation !== storyState.timerGeneration || !storyState.playing) return;
-    if (storyState.index >= STORY_SCENE_COUNT - 1) {
-      pauseStoryPlayback();
-      renderStoryScene();
-      return;
-    }
-    storyState.index += 1;
-    if (storyState.index >= STORY_SCENE_COUNT - 1) {
-      pauseStoryPlayback();
-    }
-    renderStoryScene();
-  }, STORY_AUTO_ADVANCE_MS);
-  renderStoryScene();
+  syncStoryPlayButton();
+  scheduleStoryAdvance();
+}
+
+function syncStoryPlayButton() {
+  const playBtn = document.getElementById("story-play-toggle");
+  if (!playBtn) return;
+  playBtn.textContent = storyState.playing ? "Pause" : "Play";
+  playBtn.setAttribute("aria-pressed", storyState.playing ? "true" : "false");
 }
 
 function goToStoryScene(index, { manual = false } = {}) {
@@ -3040,7 +3202,7 @@ function bindStoryControls() {
   document.getElementById("story-play-toggle")?.addEventListener("click", () => {
     if (storyState.playing) pauseStoryPlayback();
     else startStoryPlayback();
-    renderStoryScene();
+    syncStoryPlayButton();
   });
   document.getElementById("story-prev")?.addEventListener("click", () => {
     goToStoryScene(storyState.index - 1, { manual: true });
@@ -3152,6 +3314,8 @@ function logStoryTabValidation(data) {
       nextFromScene10StopsAt10: stoppedAtTen,
       playOnScene10DoesNotLoop: playOnLastSceneStopped,
       autoAdvanceMs: STORY_AUTO_ADVANCE_MS,
+      scene3DwellMs: storySceneDwellMs(3),
+      scene4DwellMs: storySceneDwellMs(4),
     },
   ]);
 }
