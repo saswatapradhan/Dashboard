@@ -1549,8 +1549,22 @@ function formatFunnelPct(value) {
   return `${value.toFixed(1)}%`;
 }
 
-function funnelStageLabel(stage, count, pctOfLead) {
-  return `${stage} — ${formatFunnelCount(count)} (${formatFunnelPct(pctOfLead)} of Leads)`;
+function funnelStageConversionRates(funnelCounts) {
+  return (funnelCounts || []).map((item, index) => {
+    if (index === 0) return 100;
+    const previousCount = funnelCounts[index - 1]?.count;
+    if (!previousCount) return null;
+    return (item.count / previousCount) * 100;
+  });
+}
+
+function funnelStageLabel(stage, count, conversionPct, isFirstStage) {
+  if (isFirstStage) {
+    return `${stage} — ${formatFunnelCount(count)} (${formatFunnelPct(conversionPct)} of Leads)`;
+  }
+  const pctText =
+    conversionPct == null || !Number.isFinite(conversionPct) ? "—" : formatFunnelPct(conversionPct);
+  return `${stage} — ${formatFunnelCount(count)} (${pctText} conversion)`;
 }
 
 function funnelTooltipHtml(stage, index, funnelCounts, leadCount) {
@@ -1619,7 +1633,7 @@ const DEFINITION_TOOLTIPS = {
   "sales-velocity":
     "A single $-per-day estimate of how fast revenue is being generated, combining deal volume, win rate, deal size, and cycle length. Useful for spotting whether the whole engine is speeding up or slowing down.",
   funnel:
-    "Shows how many leads make it from one stage to the next. The narrowing shape highlights where the biggest drop-offs happen — i.e. where the business is losing the most potential revenue.",
+    "Shows how many leads make it from one stage to the next. The narrowing shape highlights where the biggest drop-offs happen — i.e. where the business is losing the most potential revenue. Percentages show stage-over-stage conversion rate, not share of total leads.",
   "forecast-momentum":
     "A quick-glance check on how actual performance compares to what was forecasted and to the same period last year, plus how fast the pipeline is currently moving.",
   "forecast-detail":
@@ -2517,6 +2531,7 @@ function renderFunnelChart(funnelCounts) {
   }
 
   const leadCount = funnelCounts[0] ? funnelCounts[0].count : 0;
+  const conversionRates = funnelStageConversionRates(funnelCounts);
 
   function draw() {
     hideOverviewTooltip();
@@ -2542,8 +2557,6 @@ function renderFunnelChart(funnelCounts) {
       const topRight = centerX + topWidth / 2;
       const bottomLeft = centerX - bottomWidth / 2;
       const bottomRight = centerX + bottomWidth / 2;
-      const pctOfLead = leadCount === 0 ? 0 : (item.count / leadCount) * 100;
-
       const group = createSvgEl("g", {
         class: "funnel-stage",
         tabindex: "0",
@@ -2555,7 +2568,7 @@ function renderFunnelChart(funnelCounts) {
         fill: funnelColors()[index],
       });
 
-      const labelText = funnelStageLabel(item.stage, item.count, pctOfLead);
+      const labelText = funnelStageLabel(item.stage, item.count, conversionRates[index], index === 0);
       const label = createSvgEl("text", {
         class: "funnel-label",
         x: String(centerX),
