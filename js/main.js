@@ -100,99 +100,178 @@ function formatMonthDisplay(monthKey) {
   return `${names[month - 1]} ${year}`;
 }
 
-// Reuse ForecastEngine.computeMoMTrend so this chart shares the monthly-trend month list.
-function monthlySqlTrendMonths(leads) {
+const FUNNEL_STAGE_DATE = {
+  Lead: (lead) => lead.created_date,
+  MQL: (lead) => lead.mql_date,
+  SQL: (lead) => lead.sql_date,
+  Opportunity: (lead) => lead.opportunity_date,
+  Proposal: (lead) => lead.proposal_date,
+  "Closed Won": (lead) => (lead.current_stage === "Closed Won" ? lead.closed_date : null),
+};
+const UNIFIED_TREND_ALL_REGIONS = "ALL";
+const UNIFIED_TREND_LOW_SAMPLE_N = OUTBOUND_APAC_LOW_CONFIDENCE_N;
+const UNIFIED_TREND_GAP_PP = 5;
+const UNIFIED_TREND_MOVE_PP = 1;
+const UNIFIED_TREND_LOOKBACK = 3;
+
+function monthlyTrendMonths(leads) {
   return ForecastEngine.computeMoMTrend(leads).map((row) => row.periodLabel);
 }
 
-function bucketByMonth(leads) {
-  const months = monthlySqlTrendMonths(leads);
-  const buckets = new Map(
-    months.map((month) => [
-      month,
-      { allSql: 0, allOpp: 0, outboundApacSql: 0, outboundApacOpp: 0 },
-    ])
-  );
-
-  leads.forEach((lead) => {
-    if (!lead.sql_date) return;
-
-    const month = monthKeyFromDate(lead.sql_date);
-    const bucket = month ? buckets.get(month) : null;
-    if (!bucket) return;
-
-    const reachedOpportunity = lead.opportunity_date != null;
-    const isOutboundApac = lead.lead_source === "Outbound" && lead.region === "APAC";
-
-    bucket.allSql += 1;
-    if (reachedOpportunity) bucket.allOpp += 1;
-
-    if (isOutboundApac) {
-      bucket.outboundApacSql += 1;
-      if (reachedOpportunity) bucket.outboundApacOpp += 1;
-    }
-  });
-
-  const rows = months.map((month) => {
-    const bucket = buckets.get(month);
-    const overallN = bucket.allSql;
-    const outboundApacN = bucket.outboundApacSql;
+function funnelStageTransitions() {
+  return FUNNEL_STAGES.slice(0, -1).map((stage, index) => {
+    const next = FUNNEL_STAGES[index + 1];
     return {
-      month,
-      overallRate: rateToPercent(bucket.allOpp, overallN),
-      overallN,
-      outboundApacRate: rateToPercent(bucket.outboundApacOpp, outboundApacN),
-      outboundApacN,
-      isLowConfidence: outboundApacN < OUTBOUND_APAC_LOW_CONFIDENCE_N,
+      key: `${stage.key}|${next.key}`,
+      fromStage: stage.key,
+      toStage: next.key,
+      label: `${stage.key} → ${next.key}`,
+      reachedFrom: stage.reached,
+      reachedTo: next.reached,
+      fromDate: FUNNEL_STAGE_DATE[stage.key],
     };
   });
+}
 
-  return {
-    rows,
+function detectLeadRegions(leads) {
+  const present = [...new Set(leads.map((lead) => lead.region).filter(Boolean))];
+  const preferred = SEGMENT_REGIONS.filter((region) => present.includes(region));
+  const extras = present.filter((region) => !SEGMENT_REGIONS.includes(region)).sort();
+  return preferred.concat(extras);
+}
+
+function computeStageTransitionTrend(leads, { fromStage, toStage, region = UNIFIED_TREND_ALL_REGIONS, months } = {}) {
+  const transition = funnelStageTransitions().find(
+    (item) => item.fromStage === fromStage && item.toStage === toStage
+  );
+  const monthList = months || monthlyTrendMonths(leads);
+  if (!transition) {
+    return monthList.map((month) => ({
+      month,
+      fromCount: 0,
+      toCount: 0,
+      rate: null,
+      isLowConfidence: true,
+    }));
+  }
+
+  const buckets = new Map(monthList.map((month) => [month, { fromCount: 0, toCount: 0 }]));
+  leads.forEach((lead) => {
+    if (region !== UNIFIED_TREND_ALL_REGIONS && lead.region !== region) return;
+    if (!transition.reachedFrom(lead)) return;
+    const month = monthKeyFromDate(transition.fromDate(lead));
+    const bucket = month ? buckets.get(month) : null;
+    if (!bucket) return;
+    bucket.fromCount += 1;
+    if (transition.reachedTo(lead)) bucket.toCount += 1;
+  });
+
+  return monthList.map((month) => {
+    const bucket = buckets.get(month);
+    return {
+      month,
+      fromCount: bucket.fromCount,
+      toCount: bucket.toCount,
+      rate: rateToPercent(bucket.toCount, bucket.fromCount),
+      isLowConfidence: bucket.fromCount < UNIFIED_TREND_LOW_SAMPLE_N,
+    };
+  });
+}
+
+function formatTrendRate(rate) {
+  return rate == null || !Number.isFinite(rate) ? "n/a" : `${rate.toFixed(1)}%`;
+}
+
+function pickBestTrendMonth(rows) {
+  const scored = rows.filter((row) => row.rate != null && Number.isFinite(row.rate));
+  const confident = scored.filter((row) => !row.isLowConfidence);
+  const pool = confident.length ? confident : scored;
+  if (!pool.length) return null;
+  return pool.reduce((best, row) => (row.rate > best.rate ? row : best));
+}
+
+function pickWorstTrendMonth(rows) {
+  const scored = rows.filter((row) => row.rate != null && Number.isFinite(row.rate));
+  const confident = scored.filter((row) => !row.isLowConfidence);
+  const pool = confident.length ? confident : scored;
+  if (!pool.length) return null;
+  return pool.reduce((worst, row) => (row.rate < worst.rate ? row : worst));
+}
+
+function unifiedTrendInsightLines(overallRows, regionRows, { fromStage, toStage, region }) {
+  const focusRows = region === UNIFIED_TREND_ALL_REGIONS ? overallRows : regionRows;
+  const focusLabel = region === UNIFIED_TREND_ALL_REGIONS ? "Overall" : region;
+  const best = pickBestTrendMonth(focusRows);
+  const line1 = best
+    ? `Best month: ${best.month} (${formatTrendRate(best.rate)} conversion${best.isLowConfidence ? ", low-confidence sample" : ""}).`
+    : `Best month: no ${fromStage}→${toStage} conversion data for ${focusLabel}.`;
+
+  let line2 = "";
+  if (region !== UNIFIED_TREND_ALL_REGIONS) {
+    const paired = overallRows
+      .map((overall, index) => ({ overall, region: regionRows[index] }))
+      .filter(
+        (pair) =>
+          pair.overall.rate != null &&
+          pair.region.rate != null &&
+          !pair.region.isLowConfidence
+      );
+    if (paired.length) {
+      const meanGap =
+        paired.reduce((sum, pair) => sum + (pair.overall.rate - pair.region.rate), 0) / paired.length;
+      if (Math.abs(meanGap) >= UNIFIED_TREND_GAP_PP) {
+        const direction = meanGap > 0 ? "below" : "above";
+        line2 = `${region} ${fromStage}→${toStage} is ${Math.abs(meanGap).toFixed(1)} points ${direction} Overall on average.`;
+      }
+    }
+  }
+
+  if (!line2) {
+    const confident = focusRows.filter((row) => row.rate != null && !row.isLowConfidence);
+    const recent = confident.slice(-UNIFIED_TREND_LOOKBACK);
+    if (recent.length >= 2) {
+      const delta = recent[recent.length - 1].rate - recent[0].rate;
+      const direction =
+        delta > UNIFIED_TREND_MOVE_PP ? "improving" : delta < -UNIFIED_TREND_MOVE_PP ? "declining" : "flat";
+      line2 = `Last ${recent.length} months are ${direction} (${formatTrendRate(recent[0].rate)} → ${formatTrendRate(recent[recent.length - 1].rate)}).`;
+    }
+  }
+
+  if (!line2) {
+    const worst = pickWorstTrendMonth(focusRows);
+    line2 = worst
+      ? `Worst month: ${worst.month} (${formatTrendRate(worst.rate)} conversion${worst.isLowConfidence ? ", low-confidence sample" : ""}).`
+      : `No second insight is available for ${focusLabel} ${fromStage}→${toStage}.`;
+  }
+
+  return [line1, line2];
+}
+
+function logUnifiedTrendValidation(leads) {
+  const months = monthlyTrendMonths(leads);
+  const overall = computeStageTransitionTrend(leads, {
+    fromStage: "SQL",
+    toStage: "Opportunity",
+    region: UNIFIED_TREND_ALL_REGIONS,
     months,
-    overallRates: rows.map((row) => row.overallRate),
-    outboundApacRates: rows.map((row) => row.outboundApacRate),
-  };
-}
-
-function renderTrendsSampleCaption() {
-  const caption = document.getElementById("trends-sample-caption");
-  if (!caption) return;
-  caption.textContent =
-    "Hollow points indicate months with fewer than 5 Outbound+APAC leads reaching SQL — treat with caution.";
-}
-
-function logMonthlySqlTrendValidation(monthlyRates) {
-  const rows = monthlyRates.rows;
-  console.log("Monthly SQL→Opportunity trend validation");
-  console.log("a. Full monthly table");
+  });
+  const apac = computeStageTransitionTrend(leads, {
+    fromStage: "SQL",
+    toStage: "Opportunity",
+    region: "APAC",
+    months,
+  });
+  console.log("Unified monthly conversion trend validation");
   console.table(
-    rows.map((row) => ({
-      month: row.month,
-      overallRate: row.overallRate == null ? null : Number(row.overallRate.toFixed(2)),
-      overallN: row.overallN,
-      outboundApacRate: row.outboundApacRate == null ? null : Number(row.outboundApacRate.toFixed(2)),
-      outboundApacN: row.outboundApacN,
-      isLowConfidence: row.isLowConfidence,
+    months.map((month, index) => ({
+      month,
+      overallRate: overall[index].rate == null ? null : Number(overall[index].rate.toFixed(2)),
+      overallN: overall[index].fromCount,
+      apacRate: apac[index].rate == null ? null : Number(apac[index].rate.toFixed(2)),
+      apacN: apac[index].fromCount,
+      apacLowConfidence: apac[index].isLowConfidence,
     }))
   );
-
-  const lowConfidenceCount = rows.filter((row) => row.isLowConfidence).length;
-  console.log(
-    `b. Outbound+APAC low-confidence months (n<${OUTBOUND_APAC_LOW_CONFIDENCE_N}): ${lowConfidenceCount} of ${rows.length}`
-  );
-
-  const recentMonths = rows.slice(-2);
-  console.log("c. Most recent 1-2 months vs known Outbound+APAC anomaly (recent ~6.3% vs baseline ~46.5%)");
-  console.table(
-    recentMonths.map((row) => ({
-      month: row.month,
-      outboundApacRate: row.outboundApacRate == null ? null : Number(row.outboundApacRate.toFixed(2)),
-      outboundApacN: row.outboundApacN,
-      isLowConfidence: row.isLowConfidence,
-    }))
-  );
-  return { rows, lowConfidenceCount, recentMonths };
 }
 
 const SEGMENT_TRANSITIONS = {
@@ -929,90 +1008,78 @@ function formatTrendChangePct(value) {
   return `${sign}${value.toFixed(1)}%`;
 }
 
-function monthlyTrendTooltipHtml(row) {
-  const conversion = row.conversionRate == null || !Number.isFinite(row.conversionRate)
-    ? "n/a"
-    : `${row.conversionRate.toFixed(1)}%`;
-  return [
-    `<strong>${row.periodLabel}</strong>`,
-    `Lead volume: ${Number(row.leadVolume).toLocaleString("en-US")} (MoM ${formatTrendChangePct(row.leadVolumeMoMPct)})`,
-    `Conversion rate: ${conversion} (MoM ${formatTrendChangePct(row.conversionRateMoMPct)})`,
-  ].join("<br>");
+function unifiedTrendSelection() {
+  const stageSelect = document.getElementById("unified-trend-stage");
+  const regionSelect = document.getElementById("unified-trend-region");
+  const [fromStage, toStage] = String(stageSelect?.value || "SQL|Opportunity").split("|");
+  return {
+    fromStage: fromStage || "SQL",
+    toStage: toStage || "Opportunity",
+    region: regionSelect?.value || UNIFIED_TREND_ALL_REGIONS,
+  };
 }
 
-function getMonthlyTrendTooltip() {
-  return document.querySelector(".monthly-trend-card .funnel-tooltip");
-}
+function renderUnifiedTrendChart(leads) {
+  const canvas = document.getElementById("unifiedTrendChart");
+  if (!canvas || typeof Chart === "undefined") return;
 
-function hideMonthlyTrendTooltip() {
-  const tooltip = getMonthlyTrendTooltip();
-  if (tooltip) tooltip.hidden = true;
-}
+  const { fromStage, toStage, region } = unifiedTrendSelection();
+  const months = monthlyTrendMonths(leads);
+  const overallRows = computeStageTransitionTrend(leads, {
+    fromStage,
+    toStage,
+    region: UNIFIED_TREND_ALL_REGIONS,
+    months,
+  });
+  const regionRows =
+    region === UNIFIED_TREND_ALL_REGIONS
+      ? overallRows
+      : computeStageTransitionTrend(leads, { fromStage, toStage, region, months });
 
-function showMonthlyTrendTooltip(chart, tooltipModel, trendRows) {
-  const tooltip = getMonthlyTrendTooltip();
-  const wrap = chart.canvas.parentElement;
-  if (!tooltip || !wrap) return;
+  const colors = dashboardColors();
+  const hollowOverall = region === UNIFIED_TREND_ALL_REGIONS;
+  const datasets = [
+    {
+      label: `Overall ${fromStage}→${toStage} rate`,
+      data: overallRows.map((row) => row.rate),
+      borderColor: colors.blue,
+      backgroundColor: colors.blueFill,
+      pointBackgroundColor: overallRows.map((row) =>
+        hollowOverall && row.isLowConfidence ? colors.card : colors.blue
+      ),
+      pointBorderColor: colors.blue,
+      pointBorderWidth: overallRows.map((row) => (hollowOverall && row.isLowConfidence ? 2 : 1)),
+      pointRadius: 3,
+      borderWidth: 2.5,
+      tension: 0.2,
+      spanGaps: false,
+    },
+  ];
 
-  if (!tooltipModel.opacity) {
-    tooltip.hidden = true;
-    return;
+  if (region !== UNIFIED_TREND_ALL_REGIONS) {
+    datasets.push({
+      label: `${region} ${fromStage}→${toStage} rate`,
+      data: regionRows.map((row) => row.rate),
+      borderColor: colors.accent,
+      backgroundColor: colors.accentFill,
+      pointBackgroundColor: regionRows.map((row) => (row.isLowConfidence ? colors.card : colors.accent)),
+      pointBorderColor: colors.accent,
+      pointBorderWidth: regionRows.map((row) => (row.isLowConfidence ? 2 : 1)),
+      pointRadius: 3,
+      borderWidth: 2.5,
+      tension: 0.2,
+      spanGaps: false,
+    });
   }
 
-  const index = tooltipModel.dataPoints?.[0]?.dataIndex;
-  const row = Number.isInteger(index) ? trendRows[index] : null;
-  if (!row) {
-    tooltip.hidden = true;
-    return;
-  }
-
-  tooltip.innerHTML = monthlyTrendTooltipHtml(row);
-  tooltip.hidden = false;
-
-  const offsetX = tooltipModel.caretX + 12;
-  const offsetY = tooltipModel.caretY + 12;
-  const maxLeft = wrap.clientWidth - tooltip.offsetWidth - 8;
-  const maxTop = wrap.clientHeight - tooltip.offsetHeight - 8;
-  tooltip.style.left = `${Math.max(8, Math.min(offsetX, maxLeft))}px`;
-  tooltip.style.top = `${Math.max(8, Math.min(offsetY, maxTop))}px`;
-}
-
-function renderMonthlyTrendChart(leads) {
-  const canvas = document.getElementById("monthlyTrendChart");
-  if (!canvas) return;
-
-  const trend = ForecastEngine.computeMoMTrend(leads);
+  const existing = Chart.getChart(canvas);
+  if (existing) existing.destroy();
 
   new Chart(canvas, {
     type: "line",
     data: {
-      labels: trend.map((row) => row.periodLabel),
-      datasets: [
-        {
-          label: "Lead Volume",
-          data: trend.map((row) => row.leadVolume),
-          yAxisID: "y",
-          borderColor: dashboardColors().blue,
-          backgroundColor: dashboardColors().blueFill,
-          pointBackgroundColor: dashboardColors().blue,
-          pointRadius: 3,
-          borderWidth: 2.5,
-          tension: 0.2,
-          spanGaps: false,
-        },
-        {
-          label: "Conversion Rate",
-          data: trend.map((row) => row.conversionRate),
-          yAxisID: "y1",
-          borderColor: dashboardColors().accent,
-          backgroundColor: dashboardColors().accentFill,
-          pointBackgroundColor: dashboardColors().accent,
-          pointRadius: 3,
-          borderWidth: 2.5,
-          tension: 0.2,
-          spanGaps: true,
-        },
-      ],
+      labels: months,
+      datasets,
     },
     options: {
       responsive: true,
@@ -1021,8 +1088,16 @@ function renderMonthlyTrendChart(leads) {
       plugins: {
         legend: { display: true, position: "top" },
         tooltip: {
-          enabled: false,
-          external: (context) => showMonthlyTrendTooltip(context.chart, context.tooltip, trend),
+          callbacks: {
+            label: (context) => {
+              const value = context.parsed.y;
+              const rows = context.datasetIndex === 0 ? overallRows : regionRows;
+              const row = rows[context.dataIndex];
+              const monthLabel = row ? formatMonthDisplay(row.month) : context.label;
+              if (value == null) return `${monthLabel}: no data (n=${row ? row.fromCount : 0})`;
+              return `${context.dataset.label}: ${value.toFixed(1)}% (n=${row ? row.fromCount : 0})`;
+            },
+          },
         },
       },
       scales: {
@@ -1031,21 +1106,9 @@ function renderMonthlyTrendChart(leads) {
           ticks: { maxRotation: 45, minRotation: 0, autoSkip: true },
         },
         y: {
-          type: "linear",
-          position: "left",
-          beginAtZero: true,
-          title: { display: true, text: "Lead Volume" },
-          ticks: {
-            callback: (value) => Number(value).toLocaleString("en-US"),
-          },
-        },
-        y1: {
-          type: "linear",
-          position: "right",
           min: 0,
           max: 100,
-          grid: { drawOnChartArea: false },
-          title: { display: true, text: "Conversion Rate %" },
+          title: { display: true, text: "Conversion rate %" },
           ticks: {
             callback: (value) => `${value}%`,
           },
@@ -1054,7 +1117,62 @@ function renderMonthlyTrendChart(leads) {
     },
   });
 
-  canvas.addEventListener("mouseleave", hideMonthlyTrendTooltip);
+  const stageCaption = document.getElementById("unified-trend-stage-caption");
+  const sampleCaption = document.getElementById("unified-trend-sample-caption");
+  const insights = document.getElementById("unified-trend-insights");
+  if (stageCaption) {
+    stageCaption.textContent = `Each point shows the conversion rate for leads that reached ${fromStage} in that month.`;
+  }
+  if (sampleCaption) {
+    const sampleLabel = region === UNIFIED_TREND_ALL_REGIONS ? "" : `${region} `;
+    sampleCaption.textContent = `Hollow points indicate months with fewer than 5 ${sampleLabel}leads reaching ${fromStage} — treat with caution.`;
+  }
+  if (insights) {
+    insights.innerHTML = unifiedTrendInsightLines(overallRows, regionRows, { fromStage, toStage, region })
+      .map((line) => `<p>${line}</p>`)
+      .join("");
+  }
+}
+
+function setupUnifiedTrendChart(leads) {
+  const stageSelect = document.getElementById("unified-trend-stage");
+  const regionSelect = document.getElementById("unified-trend-region");
+  if (!stageSelect || !regionSelect) return;
+
+  if (!stageSelect.options.length) {
+    funnelStageTransitions().forEach((transition) => {
+      const option = document.createElement("option");
+      option.value = transition.key;
+      option.textContent = transition.label;
+      if (transition.key === "SQL|Opportunity") option.selected = true;
+      stageSelect.appendChild(option);
+    });
+  }
+
+  if (!regionSelect.options.length) {
+    const allOption = document.createElement("option");
+    allOption.value = UNIFIED_TREND_ALL_REGIONS;
+    allOption.textContent = "All Regions / Overall";
+    regionSelect.appendChild(allOption);
+    detectLeadRegions(leads).forEach((region) => {
+      const option = document.createElement("option");
+      option.value = region;
+      option.textContent = region;
+      if (region === "APAC") option.selected = true;
+      regionSelect.appendChild(option);
+    });
+    if (![...regionSelect.options].some((option) => option.selected && option.value !== UNIFIED_TREND_ALL_REGIONS) && regionSelect.options.length) {
+      regionSelect.value = regionSelect.options[1] ? regionSelect.options[1].value : UNIFIED_TREND_ALL_REGIONS;
+    }
+  }
+
+  if (!stageSelect.dataset.bound) {
+    stageSelect.addEventListener("change", () => renderUnifiedTrendChart(leads));
+    regionSelect.addEventListener("change", () => renderUnifiedTrendChart(leads));
+    stageSelect.dataset.bound = "true";
+  }
+
+  renderUnifiedTrendChart(leads);
 }
 
 function isInvalidTrendNumber(value) {
@@ -1096,81 +1214,6 @@ function logWoWTrendValidation(leads) {
   }
 
   return { rows, flags };
-}
-
-function renderTrendsChart(monthlyRates) {
-  const canvas = document.getElementById("trendsChart");
-  const rows = monthlyRates.rows;
-
-  new Chart(canvas, {
-    type: "line",
-    data: {
-      labels: monthlyRates.months,
-      datasets: [
-        {
-          label: "Overall SQL→Opportunity rate",
-          data: monthlyRates.overallRates,
-          borderColor: dashboardColors().blue,
-          backgroundColor: dashboardColors().blueFill,
-          pointBackgroundColor: dashboardColors().blue,
-          pointRadius: 3,
-          borderWidth: 2.5,
-          tension: 0.2,
-          spanGaps: false,
-        },
-        {
-          label: "Outbound + APAC SQL→Opportunity rate",
-          data: monthlyRates.outboundApacRates,
-          borderColor: dashboardColors().accent,
-          backgroundColor: dashboardColors().accentFill,
-          pointBackgroundColor: rows.map((row) => (row.isLowConfidence ? dashboardColors().card : dashboardColors().accent)),
-          pointBorderColor: dashboardColors().accent,
-          pointBorderWidth: rows.map((row) => (row.isLowConfidence ? 2 : 1)),
-          pointRadius: 3,
-          borderWidth: 2.5,
-          tension: 0.2,
-          spanGaps: false,
-        },
-      ],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: { mode: "index", intersect: false },
-      plugins: {
-        legend: { display: true, position: "top" },
-        tooltip: {
-          callbacks: {
-            label: (context) => {
-              const value = context.parsed.y;
-              const row = rows[context.dataIndex];
-              if (context.datasetIndex === 1 && row) {
-                const monthLabel = formatMonthDisplay(row.month);
-                if (value == null) return `${monthLabel}: no data (n=${row.outboundApacN})`;
-                return `${monthLabel}: ${value.toFixed(1)}% (n=${row.outboundApacN})`;
-              }
-              if (value == null) return `${context.dataset.label}: no data`;
-              return `${context.dataset.label}: ${value.toFixed(1)}%`;
-            },
-          },
-        },
-      },
-      scales: {
-        x: {
-          title: { display: true, text: "Month" },
-          ticks: { maxRotation: 45, minRotation: 0, autoSkip: true },
-        },
-        y: {
-          min: 0,
-          max: 100,
-          title: { display: true, text: "Conversion rate %" },
-          ticks: {
-            callback: (value) => `${value}%`,
-          },
-        },
-      },
-    },
-  });
 }
 
 function insightKicker(insight) {
@@ -1583,10 +1626,8 @@ const DEFINITION_TOOLTIPS = {
     "Compares actual results to forecasted targets and to the same quarter last year, by region. Colors flag whether a quarter is on pace, behind, or ahead.",
   "forecast-accuracy":
     "Measures, per funnel stage, how far off the forecast typically was from what actually happened. Lower % means that stage's forecast has historically been more reliable.",
-  "monthly-trend":
-    "Tracks monthly lead volume and conversion rate side by side — useful for spotting whether growth in volume is being matched by quality, or whether one is outpacing the other.",
-  "sql-opportunity-monthly":
-    "Compares a specific at-risk channel/region segment against the overall company average, month by month — this is where an emerging problem first becomes visible, before it's big enough to show up in top-line numbers.",
+  "unified-trend":
+    "Compares overall conversion with a selected region for any funnel stage transition, month by month. Hollow points mark months with too few leads in the from-stage to trust the rate.",
   "mql-sql-heatmap":
     "Shows, for every channel/region combination, what share of marketing-qualified leads advance to sales-qualified status. Darker/lighter cells make it easy to spot over- or under-performing combinations.",
   "sql-opportunity-heatmap":
@@ -1607,7 +1648,7 @@ const DEFINITION_TOOLTIPS = {
     "Shows why lost deals are being lost (timing, budget, competitor, etc.) and whether any one reason is becoming more dominant over time. A flat, even distribution means losses aren't concentrated in one fixable cause.",
 };
 
-const EXPECTED_DEFINITION_TIP_COUNT = 21;
+const EXPECTED_DEFINITION_TIP_COUNT = 20;
 
 function definitionTipButton(key, label) {
   return `<button type="button" class="definition-tip" data-definition="${key}" aria-label="${label}">ⓘ</button>`;
@@ -3359,9 +3400,7 @@ function logStoryTabValidation(data) {
 }
 
 async function initDashboard() {
-  let monthlyRates = null;
-  let trendsChartRendered = false;
-  let monthlyTrendRendered = false;
+  let unifiedTrendRendered = false;
   let forecastDetailRendered = false;
   let forecastAccuracyRendered = false;
   let lostReasonTrendRendered = false;
@@ -3371,14 +3410,9 @@ async function initDashboard() {
   function renderTrendsTabIfNeeded() {
     if (!document.getElementById("trends")?.classList.contains("active")) return;
 
-    if (!trendsChartRendered && monthlyRates) {
-      renderTrendsChart(monthlyRates);
-      trendsChartRendered = true;
-    }
-
-    if (!monthlyTrendRendered && dashboardLeads) {
-      renderMonthlyTrendChart(dashboardLeads);
-      monthlyTrendRendered = true;
+    if (!unifiedTrendRendered && dashboardLeads) {
+      setupUnifiedTrendChart(dashboardLeads);
+      unifiedTrendRendered = true;
     }
 
     if (!forecastDetailRendered && dashboardLeads && dashboardForecast) {
@@ -3413,9 +3447,7 @@ async function initDashboard() {
   const funnelCounts = computeFunnelCounts(leads);
   const kpis = computeOverviewKpis(leads);
   const salesVelocity = computeSalesVelocity(funnelCounts, kpis, leads);
-  monthlyRates = bucketByMonth(leads);
-  renderTrendsSampleCaption();
-  logMonthlySqlTrendValidation(monthlyRates);
+  logUnifiedTrendValidation(leads);
   const sqlOpportunityGrid = computeSegmentationGrid(leads, "sqlToOpportunity");
   const mqlSqlGrid = computeSegmentationGrid(leads, "mqlToSql");
   renderSegmentationTable(sqlOpportunityGrid);

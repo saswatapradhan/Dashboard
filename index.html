@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PayPal Lead-to-Conversion Sales Analytics Dashboard</title>
-  <link rel="stylesheet" href="css/style.css?v=color-tokens">
+  <link rel="stylesheet" href="css/style.css?v=unified-trend">
 </head>
 <body>
   <header class="site-header">
@@ -75,26 +75,27 @@
 
     <section id="trends" class="tab-section" aria-labelledby="trends-heading">
       <h2 id="trends-heading" class="section-title">Trends</h2>
-      <div class="chart-card">
+      <div class="chart-card unified-trend-card">
         <div class="title-with-tip">
-          <h3>SQL → Opportunity conversion rate by month</h3>
-          <button type="button" class="definition-tip" data-definition="sql-opportunity-monthly" aria-label="About the monthly SQL to Opportunity chart">ⓘ</button>
+          <h3>Conversion rate by month</h3>
+          <button type="button" class="definition-tip" data-definition="unified-trend" aria-label="About the monthly conversion chart">ⓘ</button>
+        </div>
+        <div class="unified-trend-controls">
+          <label class="unified-trend-control" for="unified-trend-stage">
+            Funnel Stage Transition
+            <select id="unified-trend-stage"></select>
+          </label>
+          <label class="unified-trend-control" for="unified-trend-region">
+            Region
+            <select id="unified-trend-region"></select>
+          </label>
         </div>
         <div class="chart-wrap">
-          <canvas id="trendsChart" aria-label="Line chart comparing overall and Outbound plus APAC SQL to Opportunity conversion rates by month"></canvas>
+          <canvas id="unifiedTrendChart" aria-label="Line chart of monthly conversion rate for the selected funnel stage transition and region"></canvas>
         </div>
-        <p class="chart-caption">Each point shows the conversion rate for leads that reached SQL in that month.</p>
-        <p class="chart-caption" id="trends-sample-caption">Hollow points indicate months with fewer than 5 Outbound+APAC leads reaching SQL — treat with caution.</p>
-      </div>
-      <div class="chart-card monthly-trend-card">
-        <div class="title-with-tip">
-          <h3>Lead Volume &amp; Conversion Rate — Monthly Trend</h3>
-          <button type="button" class="definition-tip" data-definition="monthly-trend" aria-label="About the monthly lead volume and conversion chart">ⓘ</button>
-        </div>
-        <div class="chart-wrap">
-          <canvas id="monthlyTrendChart" aria-label="Dual-axis line chart of monthly lead volume and SQL to Opportunity conversion rate"></canvas>
-          <div class="funnel-tooltip" hidden></div>
-        </div>
+        <p class="chart-caption" id="unified-trend-stage-caption">Each point shows the conversion rate for leads that reached SQL in that month.</p>
+        <p class="chart-caption" id="unified-trend-sample-caption">Hollow points indicate months with fewer than 5 APAC leads reaching SQL — treat with caution.</p>
+        <div class="unified-trend-insights" id="unified-trend-insights" aria-live="polite"></div>
       </div>
       <div class="chart-card forecast-detail-card">
         <div class="title-with-tip">
@@ -229,6 +230,6 @@
   <script src="js/forecastEngine.js?v=story-motion"></script>
   <script src="js/cacRoiEngine.js?v=story-motion"></script>
   <script src="js/repScorecardEngine.js?v=story-motion"></script>
-  <script src="js/main.js?v=color-tokens"></script>
+  <script src="js/main.js?v=unified-trend"></script>
 </body>
 </html>

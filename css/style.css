@@ -314,8 +314,41 @@ body {
   line-height: 1.35;
 }
 
-.monthly-trend-card {
-  margin-top: var(--section-gap);
+.unified-trend-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.1rem;
+  margin: 0 0 0.85rem;
+}
+
+.unified-trend-control {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--muted);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-card-title);
+}
+
+.unified-trend-control select {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  padding: 0.35rem 0.55rem;
+}
+
+.unified-trend-insights {
+  margin-top: 0.7rem;
+}
+
+.unified-trend-insights p {
+  margin: 0.28rem 0 0;
+  color: var(--navy);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-body);
+  line-height: 1.4;
 }
 
 .forecast-detail-card,
